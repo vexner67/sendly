@@ -1545,6 +1545,27 @@ test('Sendly visual tokens use the neutral light and dark canvas', async () => {
   }
 });
 
+test('boots without WebAssembly JSPI like mobile Safari', async () => {
+  const { context, page } = await newPage({ viewport: { width: 390, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    Object.defineProperty(WebAssembly, 'Suspending', { value: undefined, configurable: true });
+    Object.defineProperty(WebAssembly, 'promising', { value: undefined, configurable: true });
+  });
+  try {
+    await page.goto(origin);
+    await waitForRole(page, 'heading', 'Отправить по ссылке', 10000);
+    await waitForUploadReady(page);
+    assert.equal(await page.locator('#boot-status').count(), 0, 'boot status clears after startup');
+    const menu = await roleBox(page, 'button', 'Открыть меню');
+    assertSameHeight(menu, 44, 'menu button without JSPI');
+    assert.deepEqual(errors, [], 'mobile Safari startup must not throw');
+  } finally {
+    await context.close();
+  }
+});
+
 async function roleBox(page, role, name) {
   return locatorBox(page.getByRole(role, { name, exact: true }).first());
 }
