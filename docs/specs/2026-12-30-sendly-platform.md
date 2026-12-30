@@ -68,10 +68,10 @@ Date: 2026-12-30
 
 - Target host: `root@31.57.28.32` with `~/.ssh/freenet-prod_ed25519`
   (`IdentitiesOnly=yes`).
-- Host cleanup: on rollout remove obsolete application containers, images, volumes,
-  networks, directories and configuration files that are not part of Sendly or the
-  unrelated Kinoteka site. Unrelated `kinoteka-*` containers/volumes and `/srv/vexner`
-  stay intact.
+- Host cleanup: on rollout remove temporary build contexts, caches and any runtime
+  resources that are not part of Sendly, the unrelated Kinoteka site, `vexner-site` or the
+  neutral edge proxy. Unrelated `kinoteka-*` containers/volumes and `/srv/vexner` stay
+  intact.
 - Neutral edge proxy: `/etc/vexner/Caddyfile` mounted read-only into `vexner-caddy`
   (`caddy:2-alpine`, host network, restart unless-stopped) with volumes
   `vexner-caddy-config` and `vexner-caddy-data`. It preserves `vexner.tech`,
@@ -98,6 +98,6 @@ Date: 2026-12-30
 - Server: `GET /healthz` and `/readyz` return 200; `GET /api/v1/config` reports
   `e2ee_aes_256_gcm_v1`; `GET /` returns Sendly HTML with `Cache-Control: no-store`;
   HTTPS E2EE upload/metadata/download/delete smoke returns exact bytes and deletes the
-  file; `https://vexner.tech` and `https://kinoteka.vexner.tech` still respond; no
-  obsolete application container, image, volume, network, directory or config remains;
-  container is healthy with expected restrictions and logs.
+  file; `https://vexner.tech` and `https://kinoteka.vexner.tech` still respond; host
+  inventory contains only Sendly, Kinoteka, `vexner-site`, neutral edge proxy and runtime
+  infrastructure resources; container is healthy with expected restrictions and logs.

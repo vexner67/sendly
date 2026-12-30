@@ -30,9 +30,9 @@ Date: 2026-12-30 (Europe/Moscow). Sendly platform.
   retry, validation limits, configuration retry, legacy unlock, dark mode and accessibility,
   clipboard feedback, stale-operation cancellation, language switch, visual tokens,
   responsive geometry, and desktop layout.
-- `cargo llvm-cov` measurements: the project-wide 100% line and branch coverage gate is
-  not met; earlier local reports recorded roughly 90% backend lines and a larger frontend
-  gap, and this remains an explicitly documented limitation rather than a passing gate.
+- Coverage gate: the project-wide 100% line and branch coverage requirement is not met by
+  the current backend and frontend suites and is recorded here as an open limitation
+  rather than a passing gate.
 
 ## Behavior covered
 
@@ -54,9 +54,49 @@ Date: 2026-12-30 (Europe/Moscow). Sendly platform.
 
 ## Production deployment
 
-Production deployment of Sendly is documented in [docs/DEPLOYMENT.md](DEPLOYMENT.md).
-Rollout verification results are appended below after the actual production checks run;
-unverified checks are not recorded as passed.
+Production deployment of Sendly follows [docs/DEPLOYMENT.md](DEPLOYMENT.md) and was completed
+on 2026-12-30.
+
+- Target: `https://sendly.vexner.tech` on `31.57.28.32`.
+- Deployed commit: `8361f742af6eb6e13b6f97d241b65e734562bbbe` (`main`).
+- Release: `/opt/sendly/releases/8361f742af6eb6e13b6f97d241b65e734562bbbe`, active symlink
+  `/opt/sendly/current`, environment `/opt/sendly/shared/.env` (mode 0600, only
+  `SENDLY_PUBLIC_URL=https://sendly.vexner.tech` and empty trusted-proxy list).
+- Image and container: `sendly-release:8361f742af6eb6e13b6f97d241b65e734562bbbe`,
+  container `sendly-sendly-1`, Compose project `sendly`, volume `sendly_sendly-data`.
+- Build path: local release WASM build and local
+  `x86_64-unknown-linux-musl` static binary (`SDENC001` present and Sendly assets embedded);
+  server runtime image assembled from `debian:bookworm-slim` with `ca-certificates`, `wget`,
+  UID/GID `65532`, `/data` 0700.
+- Pre-switch smoke passed on loopback `127.0.0.1:18080` with the same read-only, cap-drop,
+  no-new-privileges, pids and memory restrictions.
+- Edge: `/etc/vexner/Caddyfile` mounted into `vexner-caddy` with neutral volumes
+  `vexner-caddy-config` and `vexner-caddy-data`; Caddy state contains only current domains.
+  `vexner.tech` and `kinoteka.vexner.tech` remained served. Host cleanup removed temporary
+  build contexts and temporary runtime resources; host audit by filename and volume content
+  confirmed only Sendly, Kinoteka, `vexner-site` and neutral `vexner-caddy` resources remain.
+- Public checks:
+  - `GET https://sendly.vexner.tech/readyz` -> 200 `{"status":"ok"}`.
+  - `GET https://sendly.vexner.tech/api/v1/config` -> 200 with
+    `encryption: e2ee_aes_256_gcm_v1`.
+  - `GET https://sendly.vexner.tech/` -> 200 Sendly HTML with `Cache-Control: no-store`,
+    strict CSP (`'wasm-unsafe-eval'`, no `'unsafe-eval'`), HSTS and security headers.
+  - `/assets/sendly-logo.svg` and `/assets/app_bg.wasm` served with `application/wasm`.
+  - HTTPS E2EE upload (`X-Sendly-Encryption`, `SDENC001` payload), metadata read,
+    byte-exact download and delete succeeded; the smoke file was removed and the data
+    volume returned to empty `files/`.
+  - `https://vexner.tech/` and `https://kinoteka.vexner.tech/` -> 200.
+- Container inspection: `health=healthy`, `User=65532:65532`, read-only rootfs,
+  `CapDrop=["ALL"]`, `no-new-privileges:true`, `Pids=64`, memory `268435456`,
+  volume `sendly_sendly-data` mounted at `/data`; logs contain only the JSON startup line.
+- Rollback: releases use the atomic `/opt/sendly/current` symlink and Compose
+  `up -d --no-build` procedure for switching to a retained release directory.
+
+## Boundaries
+
+No independent penetration or cryptographic audit has been performed. TLS termination,
+edge abuse controls, and backup/restore operation remain deployment responsibilities. The
+backend is intentionally single-process/local-disk.
 
 ## Boundaries
 

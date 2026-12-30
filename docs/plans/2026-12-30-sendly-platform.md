@@ -75,7 +75,7 @@ product runs at `https://sendly.vexner.tech` on `31.57.28.32`.
    scenarios, API contract and deployment guide.
 5. **Crypto fixtures**: deterministic frontend encryption and recovery fixtures.
 6. **Production rollout**: cross-compile the static binary, assemble the runtime image,
-   deploy `/opt/sendly`, remove obsolete host resources, switch edge routing and verify
+   deploy `/opt/sendly`, clean temporary host resources, switch edge routing and verify
    public behavior.
 
 ## Validation criteria
