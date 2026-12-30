@@ -144,7 +144,29 @@ fn embedded_asset_map_excludes_directories_dot_files_and_matches_frontend() {
     assert!(!names
         .iter()
         .any(|name| name.starts_with('.') || name.ends_with('/')));
-    assert!(names.iter().any(|name| name.starts_with("snippets/")));
+    assert!(names.contains(&"ui.js"));
+    assert!(names.contains(&"app.css"));
+    assert!(!names.iter().any(|name| name.starts_with("snippets/")));
+}
+
+#[test]
+fn embedded_ui_assets_are_lightweight_native_dom_bundle() {
+    let wasm = asset("app_bg.wasm");
+    assert!(
+        wasm.len() < 2_000_000,
+        "mobile Wasm bundle is {} bytes",
+        wasm.len()
+    );
+    let glue = embedded_text("app.js");
+    let ui = embedded_text("ui.js");
+    assert!(!glue.contains("WebAssembly.Suspending"));
+    assert!(!ui.contains("WebAssembly.Suspending"));
+    assert!(!ui.contains("data-rune"));
+    assert_eq!(
+        web::asset_content_type("ui.js"),
+        "text/javascript; charset=utf-8"
+    );
+    assert_eq!(web::asset_content_type("app.css"), "text/css; charset=utf-8");
 }
 
 #[test]
@@ -191,6 +213,8 @@ async fn routes_and_policy() {
         ("/unknown", 404, "text/html"),
         ("/assets/app.js", 200, "javascript"),
         ("/assets/app_bg.wasm", 200, "application/wasm"),
+        ("/assets/ui.js", 200, "javascript"),
+        ("/assets/app.css", 200, "text/css"),
         ("/assets/boot.js", 200, "javascript"),
         ("/assets/boot.css", 200, "text/css"),
         ("/assets/favicon.svg", 200, "image/svg+xml"),
@@ -669,6 +693,7 @@ fn boot_document_has_reference_boot_shell_status_and_assets() {
         html.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"/assets/favicon.svg\">")
     );
     assert!(html.contains("href=\"/assets/boot.css\""));
+    assert!(html.contains("href=\"/assets/app.css\""));
     assert!(html.contains("src=\"/assets/boot.js\""));
     assert!(!html.contains("<script>") && !html.contains("<style"));
 }

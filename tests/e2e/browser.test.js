@@ -9,7 +9,7 @@ import { inflateSync } from 'node:zlib';
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 
-const A11Y = '[data-rune-a11y]';
+const A11Y = '[data-sendly-ui]';
 let server, browser, origin, temporary, dataDir;
 
 async function freePort() {
@@ -70,7 +70,7 @@ async function waitForRole(page, role, name, timeout = 30000) {
 async function waitForNoRole(page, role, name) {
   await page.waitForFunction(
     ({ role, name }) => {
-      const mirrors = document.querySelectorAll('[data-rune-a11y]');
+      const mirrors = document.querySelectorAll('[data-sendly-ui]');
       if (!mirrors.length) return true;
       const nodes = [...document.querySelectorAll(`[role="${role}"]`)];
       return !nodes.some((node) => (node.getAttribute('aria-label') || node.textContent || '').trim() === name);
@@ -344,7 +344,7 @@ async function locatorBox(locator) {
 }
 async function leafTextBox(page, text) {
   const box = await page.evaluate((expected) => {
-    const nodes = [...document.querySelectorAll('[data-rune-a11y] *')];
+    const nodes = [...document.querySelectorAll('[data-sendly-ui] *')];
     const candidates = nodes.filter(
       (node) =>
         (node.textContent || '').trim() === expected &&
@@ -360,7 +360,7 @@ async function leafTextBox(page, text) {
 }
 async function leafTextStyle(page, text, tag = null) {
   return page.evaluate(({ expected, tag }) => {
-    const node = [...document.querySelectorAll('[data-rune-a11y] *')].find(
+    const node = [...document.querySelectorAll('[data-sendly-ui] *')].find(
       (item) =>
         item.children.length === 0 &&
         (item.textContent || '').trim() === expected &&
@@ -387,7 +387,7 @@ async function leafTextStyleOrFail(page, text, tag = null) {
 }
 async function childTextLines(page, label) {
   return page.evaluate((expected) => {
-    const button = [...document.querySelectorAll('[data-rune-a11y] button')].find(
+    const button = [...document.querySelectorAll('[data-sendly-ui] button')].find(
       (item) =>
         item.getAttribute('aria-label') === expected ||
         (item.textContent || '').trim() === expected ||
@@ -402,7 +402,7 @@ async function childTextLines(page, label) {
 }
 async function placeholderMetrics(page, label) {
   return page.evaluate((label) => {
-    const node = [...document.querySelectorAll('[data-rune-a11y] [role="textbox"]')].find(
+    const node = [...document.querySelectorAll('[data-sendly-ui] [role="textbox"]')].find(
       (item) => item.getAttribute('aria-label') === label,
     );
     if (!node) return null;
@@ -1220,12 +1220,12 @@ test('dark mode, keyboard expiry picker, dropped files, not-found routes and bas
     );
 
     const entered = await page.evaluate(() => {
-      const canvas = document.querySelector('canvas[data-rune-canvas]');
+      const target = document.querySelector('[data-sendly-ui]');
       window.__dropData = new DataTransfer();
       window.__dropData.items.add(
         new File(['dropped, kept private'], 'drop-secret.txt', { type: 'text/plain' }),
       );
-      const rect = canvas.getBoundingClientRect();
+      const rect = target.getBoundingClientRect();
       const init = {
         bubbles: true,
         cancelable: true,
@@ -1234,14 +1234,14 @@ test('dark mode, keyboard expiry picker, dropped files, not-found routes and bas
         clientY: rect.top + 120,
       };
       const enter = new DragEvent('dragenter', init);
-      canvas.dispatchEvent(enter);
+      target.dispatchEvent(enter);
       return { prevented: enter.defaultPrevented };
     });
     assert.equal(entered.prevented, true);
     await waitForRole(page, 'button', 'Отпустите файлы, чтобы добавить');
     await page.evaluate(() => {
-      const canvas = document.querySelector('canvas[data-rune-canvas]');
-      const rect = canvas.getBoundingClientRect();
+      const target = document.querySelector('[data-sendly-ui]');
+      const rect = target.getBoundingClientRect();
       const drop = new DragEvent('drop', {
         bubbles: true,
         cancelable: true,
@@ -1249,7 +1249,7 @@ test('dark mode, keyboard expiry picker, dropped files, not-found routes and bas
         clientX: rect.left + rect.width / 2,
         clientY: rect.top + 120,
       });
-      canvas.dispatchEvent(drop);
+      target.dispatchEvent(drop);
       delete window.__dropData;
     });
     await waitForText(page, 'drop-secret.txt');
@@ -1566,6 +1566,52 @@ test('boots without WebAssembly JSPI like mobile Safari', async () => {
   }
 });
 
+test('boots without WebGPU or WebGL and renders a native DOM interface', async () => {
+  const { context, page } = await newPage({ viewport: { width: 390, height: 900 } });
+  const errors = [];
+  const requested = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('request', (request) => requested.push(request.url()));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'gpu', { value: undefined, configurable: true });
+    Object.defineProperty(WebAssembly, 'Suspending', { value: undefined, configurable: true });
+    Object.defineProperty(WebAssembly, 'promising', { value: undefined, configurable: true });
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      if (/webgl|webgpu|bitmaprenderer/.test(String(type))) return null;
+      return original.call(this, type, ...args);
+    };
+  });
+  try {
+    await page.goto(origin);
+    await waitForRole(page, 'heading', 'Отправить по ссылке', 10000);
+    await waitForUploadReady(page);
+    assert.equal(await page.locator('#boot-status').count(), 0, 'boot status clears after startup');
+    assert.equal(await page.locator('canvas').count(), 0, 'UI must be native DOM, not a canvas');
+    assert.equal(
+      await page.locator('[data-sendly-ui]').count(),
+      1,
+      'native UI root exposes data-sendly-ui',
+    );
+    assert.deepEqual(errors, [], 'native DOM startup must not throw without GPU APIs');
+    const assets = await page.evaluate(() =>
+      performance
+        .getEntriesByType('resource')
+        .filter((entry) => /\/assets\/(?:app(?:_bg\.wasm)?|ui|boot|app\.css)/.test(entry.name))
+        .map((entry) => ({ name: entry.name, bytes: entry.encodedBodySize })),
+    );
+    const totalAssetBytes = assets.reduce((sum, asset) => sum + asset.bytes, 0);
+    assert.ok(totalAssetBytes < 1_500_000, `mobile asset payload ${totalAssetBytes} exceeds 1.5 MB`);
+    assert.equal(
+      requested.some((url) => url.includes('/assets/snippets/')),
+      false,
+      'Rune code snippets must not be requested',
+    );
+  } finally {
+    await context.close();
+  }
+});
+
 async function roleBox(page, role, name) {
   return locatorBox(page.getByRole(role, { name, exact: true }).first());
 }
@@ -1726,7 +1772,7 @@ async function assertNarrowTopbar(page, width) {
   await waitForNoRole(page, 'button', 'Отправить по коду');
   await page.waitForFunction(
     () => {
-      const rect = document.querySelector('[data-rune-a11y] h2')?.getBoundingClientRect();
+      const rect = document.querySelector('[data-sendly-ui] h2')?.getBoundingClientRect();
       return rect && rect.top < 160;
     },
     undefined,
