@@ -15,6 +15,7 @@ use rune::{
 };
 
 const LOCKED_TITLE: &str = "Получение файла | Sendly";
+const GITHUB_URL: &str = "https://github.com/vexner67/sendly";
 
 #[derive(Clone)]
 struct StatusMessage {
@@ -2024,6 +2025,117 @@ impl<'a> NavItem<'a> {
 
 static SENDLY_ICON: rune::Icon = rune::Icon::svg("sendly", include_str!("../web/sendly-logo.svg"));
 
+static GITHUB_ICON: rune::Icon = rune::Icon::svg(
+    "github",
+    r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>"#,
+);
+
+fn github_link(palette: &Palette) -> El {
+    el().key("github")
+        .href(GITHUB_URL)
+        .label(crate::locale::translate("Sendly на GitHub"))
+        .focusable(true)
+        .w(ui::GITHUB_BUTTON_SIZE)
+        .h(ui::GITHUB_BUTTON_SIZE)
+        .radius(ui::GITHUB_BUTTON_SIZE / 2.0)
+        .center()
+        .fill(Color::TRANSPARENT)
+        .focus_ring(2.0, 2.0, palette.accent)
+        .focus_ring_radius(ui::GITHUB_BUTTON_SIZE / 2.0)
+        .child(rune::icon(&GITHUB_ICON, ui::GITHUB_ICON_SIZE).color(palette.ink))
+}
+
+fn menu_line(key: &str, (top, angle): (f32, f32), palette: &Palette) -> El {
+    let left = (ui::MENU_BUTTON_SIZE - ui::MENU_LINE_WIDTH) / 2.0;
+    el().key(key)
+        .absolute(left, top)
+        .w(ui::MENU_LINE_WIDTH)
+        .h(ui::MENU_LINE_HEIGHT)
+        .fill(palette.ink)
+        .rotate(angle)
+        .rotate_motion(rune::Curve::tween(0.2, rune::Easing::EASE_OUT))
+}
+
+fn menu_line_layout(open: bool) -> (f32, f32, f32, f32) {
+    if open {
+        let angle = std::f32::consts::FRAC_PI_4;
+        (ui::MENU_LINE_TOP, ui::MENU_LINE_TOP, angle, -angle)
+    } else {
+        (
+            ui::MENU_LINE_TOP - ui::MENU_LINE_OFFSET,
+            ui::MENU_LINE_TOP + ui::MENU_LINE_OFFSET,
+            0.0,
+            0.0,
+        )
+    }
+}
+
+fn menu_label(open: bool) -> &'static str {
+    if open {
+        "Закрыть меню"
+    } else {
+        "Открыть меню"
+    }
+}
+
+fn menu_toggle(state: &State, palette: &Palette) -> El {
+    let open = state.menu_open;
+    let (top, bottom, top_angle, bottom_angle) = menu_line_layout(open);
+    el().key("menu")
+        .role("button")
+        .focusable(true)
+        .label(crate::locale::translate(menu_label(open)))
+        .expanded(open)
+        .w(ui::MENU_BUTTON_SIZE)
+        .h(ui::MENU_BUTTON_SIZE)
+        .fill(Color::TRANSPARENT)
+        .focus_ring(2.0, 2.0, palette.accent)
+        .focus_ring_radius(ui::CONTROL_RADIUS)
+        .child(menu_line("menu-line-top", (top, top_angle), palette))
+        .child(menu_line(
+            "menu-line-bottom",
+            (bottom, bottom_angle),
+            palette,
+        ))
+        .on_press(|state: &mut State, tx: &mut Tx| {
+            state.menu_open = !state.menu_open;
+            state.upload.ttl_open = false;
+            tx.animated();
+        })
+}
+
+fn narrow_topbar(state: &State, palette: &Palette) -> El {
+    row()
+        .w_full()
+        .h(ui::TOPBAR_HEIGHT)
+        .pl(ui::GUTTER)
+        .pr(ui::HEADER_CONTROL_RIGHT_INSET)
+        .items_center()
+        .justify_between()
+        .child(narrow_brand(palette))
+        .child(narrow_controls(state, palette))
+}
+
+fn narrow_brand(palette: &Palette) -> El {
+    row()
+        .gap(12.0)
+        .items_center()
+        .child(rune::icon(&SENDLY_ICON, 25.0).color(palette.ink))
+        .child(
+            text("SENDLY")
+                .font(Palette::mobile_brand())
+                .color(palette.ink),
+        )
+}
+
+fn narrow_controls(state: &State, palette: &Palette) -> El {
+    row()
+        .gap(ui::HEADER_CONTROL_GAP)
+        .items_center()
+        .child(github_link(palette))
+        .child(menu_toggle(state, palette))
+}
+
 fn brand_text(palette: &Palette) -> El {
     row()
         .h(20.0)
@@ -2068,42 +2180,7 @@ fn sidebar_nav(state: &State, palette: &Palette) -> El {
 }
 
 fn narrow_header_view(state: &State, palette: &Palette) -> El {
-    let toggle = NavItem::new(
-        "menu",
-        if state.menu_open {
-            "Закрыть ×"
-        } else {
-            "Меню ☰"
-        },
-        state.menu_open,
-    );
-    let bar = row()
-        .w_full()
-        .h(ui::TOPBAR_HEIGHT)
-        .px(ui::GUTTER)
-        .items_center()
-        .justify_between()
-        .child(
-            row()
-                .gap(12.0)
-                .items_center()
-                .child(rune::icon(&SENDLY_ICON, 25.0).color(palette.ink))
-                .child(
-                    text("SENDLY")
-                        .font(Palette::mobile_brand())
-                        .color(palette.ink),
-                ),
-        )
-        .child(
-            nav_button(toggle, palette)
-                .expanded(state.menu_open)
-                .on_press(|state: &mut State, tx: &mut Tx| {
-                    state.menu_open = !state.menu_open;
-                    state.upload.ttl_open = false;
-                    tx.animated();
-                }),
-        );
-    let mut header = col().w_full().child(bar);
+    let mut header = col().w_full().child(narrow_topbar(state, palette));
     if state.menu_open {
         header = header.child(sidebar_nav(state, palette).px(ui::GUTTER).pb(12.0));
     }
@@ -2149,23 +2226,6 @@ fn desktop_nav_button(item: NavItem<'_>, palette: &Palette) -> El {
         .gap(10.0)
         .child(index_text)
         .child(label_text)
-}
-
-fn nav_button(item: NavItem<'_>, palette: &Palette) -> El {
-    let fill = if item.active {
-        palette.surface_hover
-    } else {
-        Color::TRANSPARENT
-    };
-    let (ink, _) = nav_colors(item.active, palette);
-    clickable_nav(item, palette)
-        .h(ui::NAV_HEIGHT)
-        .px(10.0)
-        .center()
-        .fill(fill)
-        .hover_fill(palette.surface_hover)
-        .press_fill(palette.surface_pressed)
-        .child(text(item.label.to_string()).font(Palette::nav()).color(ink))
 }
 
 fn upload_view(state: &State, palette: &Palette, window_width: f32) -> El {
