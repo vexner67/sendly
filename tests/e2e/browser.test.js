@@ -454,7 +454,7 @@ async function metadataRoute(page, id, patch) {
 
 before(async () => {
   await mkdir(resolve('work'), { recursive: true });
-  temporary = await mkdtemp(resolve('work/e2e-rune-'));
+  temporary = await mkdtemp(resolve('work/e2e-sendly-'));
   const port = await freePort();
   origin = `http://127.0.0.1:${port}`;
   browser = await chromium.launch();
@@ -1605,7 +1605,7 @@ test('boots without WebGPU or WebGL and renders a native DOM interface', async (
     assert.equal(
       requested.some((url) => url.includes('/assets/snippets/')),
       false,
-      'Rune code snippets must not be requested',
+      'Legacy runtime snippets must not be requested',
     );
   } finally {
     await context.close();

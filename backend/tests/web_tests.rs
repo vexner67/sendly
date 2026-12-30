@@ -166,7 +166,10 @@ fn embedded_ui_assets_are_lightweight_native_dom_bundle() {
         web::asset_content_type("ui.js"),
         "text/javascript; charset=utf-8"
     );
-    assert_eq!(web::asset_content_type("app.css"), "text/css; charset=utf-8");
+    assert_eq!(
+        web::asset_content_type("app.css"),
+        "text/css; charset=utf-8"
+    );
 }
 
 #[test]

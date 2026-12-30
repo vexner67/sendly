@@ -29,7 +29,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 if ! command -v cargo >/dev/null 2>&1; then
-  echo "cargo is required to build the Sendly Rune frontend" >&2
+  echo "cargo is required to build the Sendly frontend core" >&2
   exit 1
 fi
 if ! command -v wasm-bindgen >/dev/null 2>&1; then
@@ -66,40 +66,10 @@ fi
 mkdir -p "$out"
 find "$out" -mindepth 1 -maxdepth 1 ! -name '.keep' -exec rm -rf {} +
 wasm-bindgen --target web --out-dir "$out" --out-name app --remove-name-section "$wasm"
-python3 "$root/scripts/patch_web_bridge.py" "$out"
 cp "$root/frontend/web/favicon.svg" "$root/frontend/web/sendly-logo.svg" "$out/"
-cp "$root/frontend/web/index.html" "$root/frontend/web/boot.js" "$root/frontend/web/boot.css" "$out/"
+cp "$root/frontend/web/index.html" "$root/frontend/web/boot.js" \
+  "$root/frontend/web/boot.css" "$root/frontend/web/app.css" \
+  "$root/frontend/web/ui.js" "$out/"
 mkdir -p "$out/fonts"
 cp "$root/frontend/web/fonts/"* "$out/fonts/"
-
-# Rune fetches its full browser Inter faces from the module directory when cut-Inter text is
-# shaped. Copy them from the pinned Rune checkout so the deployed app stays self-hosted.
-rev_short="$(sed -n 's/.*rev = "\([0-9a-f]*\)".*/\1/p' "$root/frontend/Cargo.toml" | cut -c1-7)"
-font_dir=""
-for candidate in "${CARGO_HOME:-$HOME/.cargo}"/git/checkouts/rune-*/*/crates/rune/assets/web; do
-  case "$candidate" in
-    */"$rev_short"*/crates/rune/assets/web)
-      if [ -d "$candidate" ]; then
-        font_dir="$candidate"
-        break
-      fi
-      ;;
-  esac
-done
-if [ -z "$font_dir" ]; then
-  echo "could not locate Rune web fonts for revision $rev_short" >&2
-  exit 1
-fi
-for font in Inter-Regular.ttf Inter-Medium.ttf Inter-SemiBold.ttf; do
-  if [ ! -f "$font_dir/$font" ]; then
-    echo "missing Rune web font: $font_dir/$font" >&2
-    exit 1
-  fi
-  cp "$font_dir/$font" "$out/$font"
-done
-rune_dir="$(dirname "$(dirname "$font_dir")")"
-license="$rune_dir/../rune-text-fonts/assets/Inter-LICENSE.txt"
-if [ -f "$license" ]; then
-  cp "$license" "$out/Inter-LICENSE.txt"
-fi
 echo "built Sendly frontend into $out"

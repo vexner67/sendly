@@ -23,17 +23,7 @@ verified original OpenMono OFL notice from `services/site/src/asset/fonts/OpenMo
 
 The two Inter WOFF2 subsets (`inter-latin-BsVPJDxa.woff2` and `inter-rest-iSi_SaK4.woff2`) are
 Inter 4.001, Copyright (c) 2016 The Inter Project Authors, licensed under the SIL Open Font
-License 1.1. They supplement the Inter TTF faces loaded by Rune below.
-
-## Rune
-
-Source: https://github.com/anomalyco/rune
-
-Pinned revision: `189d532bc9ddbf391991b24d201961a9760e449e`. License: MIT.
-
-The Sendly frontend is built with Rune (`rune` crate from the pinned revision) and compiled to WebAssembly. Rune's generated JavaScript glue, snippets, WebAssembly module and the browser Inter faces are embedded in the Rust backend binary at build time. Rune's license and notices are distributed with the source dependency in the Cargo cache; the build output includes the Inter license as `assets/Inter-LICENSE.txt`.
-
-The frontend also embeds three local TTF faces through `include_bytes!` in `frontend/src/theme.rs`: `frontend/fonts/OpenMono-Regular.ttf`, `frontend/fonts/OpenMono-Bold.ttf` and `frontend/fonts/InterText-Regular.ttf`. The OpenMono faces are OpenMono 1.001, Copyright (c) 2015-2026 Renzhi Li (Belleve Invis), Copyright (c) 2025 Ahmed Hatem, Copyright (c) 2026 Anomaly, licensed under the SIL Open Font License 1.1. `InterText-Regular.ttf` is a static Inter subset at weight 440, Copyright (c) 2016 The Inter Project Authors, licensed under the SIL Open Font License 1.1. The combined notices are preserved in `frontend/fonts/LICENSE`.
+License 1.1. They are loaded directly by the native DOM interface from local assets.
 
 ## Inter
 
@@ -41,11 +31,11 @@ Source: https://github.com/rsms/inter
 
 Copyright (c) 2016 The Inter Project Authors. License: SIL Open Font License 1.1.
 
-`scripts/build_web.sh` copies `Inter-Regular.ttf`, `Inter-Medium.ttf`, `Inter-SemiBold.ttf` and `Inter-LICENSE.txt` from the pinned Rune checkout into the web assets output so Rune can render text without external requests. The OpenCode website stylesheet also ships two Inter WOFF2 subsets (`inter-latin-BsVPJDxa.woff2` and `inter-rest-iSi_SaK4.woff2`) under the same SIL Open Font License 1.1.
+The OpenCode website stylesheet ships two Inter WOFF2 subsets (`inter-latin-BsVPJDxa.woff2` and `inter-rest-iSi_SaK4.woff2`) under the SIL Open Font License 1.1. `scripts/build_web.sh` copies the local WOFF2 subsets and their notices into the web assets output; no external font request is made.
 
 ## Rust crates
 
-The frontend uses published crates pinned in `frontend/Cargo.lock` (including `aes-gcm`, `sha2`, `hmac`, `pbkdf2`, `base64`, `zeroize`, `getrandom`, `serde`, `serde_json`, `qrcode`, `wasm-bindgen`, `js-sys`, and `web-sys`). Their license texts are distributed with their crates and lockfile entries. The `qrcode` crate backs the tested native QR utility module; the visible Sendly interface does not render QR codes.
+The frontend uses published crates pinned in `frontend/Cargo.lock` (including `aes-gcm`, `sha2`, `pbkdf2`, `base64`, `zeroize`, `getrandom`, `serde`, `serde_json`, `qrcode`, `wasm-bindgen`, and `js-sys`). Their license texts are distributed with their crates and lockfile entries. The `qrcode` crate backs the tested native QR utility module; the visible Sendly interface does not render QR codes.
 
 The Rust backend uses published crates pinned in `backend/Cargo.lock` (including `axum`, `tokio`, `tokio-util`, `tower`, `serde`, `serde_json`, `aes-gcm`, `pbkdf2`, `sha2`, `hmac`, `base64`, `getrandom`, `zeroize`, `subtle`, `time`, `libc`, `mime_guess`, `percent-encoding`, `url`, `bytes`, `futures-util`, `include_dir`, and `tempfile` for tests). Their license texts are distributed with their crates and lockfile entries.
 

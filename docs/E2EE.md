@@ -1,6 +1,6 @@
 # Browser encryption v1
 
-New uploads use `e2ee_aes_256_gcm_v1`. The browser frontend is Rust compiled to WebAssembly (Rune UI) and uses the RustCrypto `aes-gcm`, `pbkdf2`, `sha2`, and `hmac` implementations of AES-256-GCM with 128-bit authentication tags. The design is versioned and tested; it is not independently audited.
+New uploads use `e2ee_aes_256_gcm_v1`. The browser frontend is a native DOM interface backed by a Rust WebAssembly core and uses the RustCrypto `aes-gcm`, `pbkdf2`, `sha2`, and `hmac` implementations of AES-256-GCM with 128-bit authentication tags. The design is versioned and tested; it is not independently audited.
 
 ## File container
 

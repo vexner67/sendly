@@ -23,10 +23,11 @@ Date: 2026-12-30
 
 ## Sendly web interface behavior
 
-- Responsive shell: numbered sidebar navigation above 960 px, compact header at or below
-  960 px; four navigation entries for send/receive by link and by code; Sendly icon and
-  `SENDLY` brand; Russian/English language switcher above the content (`Language`
-  control, options `Русский` and `English`) updates labels and titles.
+- Responsive native DOM shell (updated by `2026-12-30-mobile-dom-frontend.md`): numbered
+  sidebar navigation above 960 px, compact header at or below 960 px; four navigation
+  entries for send/receive by link and by code; Sendly icon and `SENDLY` brand;
+  Russian/English language switcher (`Language` control, options `Русский` and `English`)
+  updates labels and titles.
 - Send by link: choose up to 10 files (or drop them), optional password, retention
   selector (1 hour, 12 hours, 1 day, 3 days, 7 days, 14 days), submit `Создать ссылку`;
   show share link with copy action and feedback, file list, total size, expiry, delete
@@ -46,19 +47,19 @@ Date: 2026-12-30
 - Legacy server-encrypted records stay readable with a clear legacy label and unlock
   form; mismatched fragment is rejected; new transfers always use E2EE.
 - Visual tokens: light/dark palettes, OpenMono heading/nav/brand/button fonts, Inter
-  Text fields/menu items, field fills/hover/focus, elevation shadows and layout radii
-  from `frontend/src/theme.rs` and `frontend/src/ui.rs`, verified by unit and browser
-  tests.
+  fields/menu items, field fills/hover/focus, elevation shadows and layout radii from
+  `frontend/web/app.css`, verified by browser tests.
 
 ## Build and tooling contract
 
 - `Makefile` keeps targets `web`, `check`, `check-worker`, `test`, `build`, `bench`,
   `load-check`, `evaluate`; outputs `bin/sendly`.
-- `scripts/build_web.sh` builds the `sendly_web` WASM library, runs `wasm-bindgen`,
-  patches the Rune bridge via `scripts/patch_web_bridge.py`, and places
-  `index.html`, `boot.js`, `boot.css`, `app.js`, `app_bg.wasm`, fonts, `favicon.svg`,
-  `sendly-logo.svg` and font license files in `backend/assets`.
+- `scripts/build_web.sh` builds the small `sendly_web` Rust WASM core, runs
+  `wasm-bindgen`, and places `index.html`, `boot.js`, `boot.css`, `app.css`, `ui.js`,
+  `app.js` (Wasm glue), `app_bg.wasm`, fonts, `favicon.svg`, `sendly-logo.svg` and font
+  license files in `backend/assets`. No Rune bridge patch or snippets are shipped.
 - `Dockerfile` builds `sendly` multi-stage and runs as UID/GID 65532 with `/data`.
+- Frontend runtime details are specified in `2026-12-30-mobile-dom-frontend.md`.
 - `compose.yaml` defines service `sendly`, volume `sendly-data`, port
   `127.0.0.1:${SENDLY_PORT:-8080}:8080` and `SENDLY_*` environment variables.
 - Python tooling (`scripts/evaluate.py`, `scripts/load_check.py`, bridge patcher) and

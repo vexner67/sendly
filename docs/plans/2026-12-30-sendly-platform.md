@@ -2,6 +2,10 @@
 
 Date: 2026-12-30
 
+Note: the frontend presentation layer was later moved from the Rune canvas to a native DOM
+interface backed by a small Rust/Wasm core; see `2026-12-30-mobile-dom-frontend.md`. The
+product, protocol and deployment decisions below remain in force.
+
 ## Goal
 
 Deliver the Sendly file-transfer platform with a complete, consistent Sendly identity in
@@ -65,8 +69,8 @@ product runs at `https://sendly.vexner.tech` on `31.57.28.32`.
 ## Workstreams
 
 1. **Sendly web interface**: frontend sources and assets, scripts, browser E2E and backend
-   web asset tests. Owns `frontend/**`, `scripts/build_web.sh`,
-   `scripts/patch_web_bridge.py`, `tests/e2e/**`, `backend/tests/web_tests.rs`.
+   web asset tests. Owns `frontend/web/**`, `frontend/src/wasm_api.rs`,
+   `scripts/build_web.sh`, `tests/e2e/**`, `backend/tests/web_tests.rs`.
 2. **Backend runtime contracts**: `backend/**` crate identity, `SENDLY_*` configuration,
    `X-Sendly-Encryption`, `SDENC001`, backend fixtures and formatting.
 3. **Build and tooling**: `Makefile`, `Dockerfile`, `compose.yaml`, packaging metadata,

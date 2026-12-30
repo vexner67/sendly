@@ -10,7 +10,6 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 aes-gcm = "0.10.3"
 sha2 = "0.10"
-hmac = "0.12"
 pbkdf2 = "0.12"
 base64 = "0.22"
 zeroize = "1"
@@ -18,72 +17,10 @@ getrandom = { version = "0.2", features = ["js"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 qrcode = { version = "0.14", default-features = false }
-# Keep Rune's default feature set except `jspi`: WebAssembly.Suspending is absent in
-# mobile Safari before 27 and makes startup throw. Without it Rune uses timer slices.
-rune = { git = "https://github.com/anomalyco/rune", rev = "189d532bc9ddbf391991b24d201961a9760e449e", default-features = false, features = [
-    "a11y-tree",
-    "aat",
-    "accessibility",
-    "animated",
-    "animated-icons",
-    "app-drag",
-    "autohint",
-    "bmp",
-    "cpu-boot",
-    "css-grid",
-    "dbus",
-    "desktop-shell",
-    "devtools",
-    "dx12-backend",
-    "eager-scroll-cull",
-    "embedded-fonts",
-    "full-runtime",
-    "gif",
-    "headless",
-    "hunspell",
-    "icc",
-    "ico",
-    "icons",
-    "jpeg",
-    "json",
-    "kde-blur",
-    "layer-effects",
-    "macos-media",
-    "macos-standard-menus",
-    "media",
-    "memory-inspect",
-    "metal-backend",
-    "metal-wgsl-compiler",
-    "partial-damage",
-    "pdf-preview",
-    "png",
-    "retained-paint",
-    "retained-region",
-    "spellcheck",
-    "svg",
-    "svg-raster",
-    "terminal-grid",
-    "text-edit",
-    "text-full",
-    "text-selection",
-    "tt-hinting",
-    "uber-shaders",
-    "virtual-list",
-    "wayland-csd-frame",
-    "wayland-csd-title",
-    "web-browser",
-    "web-video",
-    "webp",
-    "wgsl-compiler",
-    "windows-media",
-    "x11",
-] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.131"
-wasm-bindgen-futures = "=0.4.81"
 js-sys = "=0.3.108"
-web-sys = { version = "=0.3.108", features = ["Window", "Document", "Element", "HtmlAnchorElement", "Request", "RequestInit", "RequestMode", "RequestCredentials", "RequestCache", "RequestRedirect", "Headers", "Response", "AbortController", "AbortSignal", "Blob", "BlobPropertyBag", "Url", "Location", "console"] }
 
 [profile.dev.package."*"]
 opt-level = 3
@@ -92,7 +29,7 @@ opt-level = 3
 opt-level = 3
 
 [profile.release]
-opt-level = "s"
-lto = "thin"
+opt-level = "z"
+lto = "fat"
 codegen-units = 1
 panic = "abort"

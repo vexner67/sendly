@@ -500,13 +500,13 @@ pub fn set(english: bool) {
 }
 
 pub fn translate(value: impl Into<String>) -> String {
+    translate_for(ENGLISH.get(), value)
+}
+
+pub fn translate_for(english: bool, value: impl Into<String>) -> String {
     let value = value.into();
-    if !ENGLISH.get() {
+    if !english {
         return value;
     }
     replace_phrases(value)
-}
-
-pub fn text(value: impl Into<String>) -> rune::El {
-    rune::text(translate(value))
 }

@@ -1,4 +1,4 @@
-use sendly_web::locale::{set, text, translate};
+use sendly_web::locale::{set, translate, translate_for};
 
 #[test]
 fn default_locale_passes_russian_and_unknown_strings_through() {
@@ -50,8 +50,7 @@ fn english_locale_translates_ui_copy_and_titles_then_restores_russian() {
     for (source, expected) in cases {
         assert_eq!(translate(source), expected, "translation for {source:?}");
     }
-    let rendered = text("Отправить по ссылке");
-    assert!(rendered.text.is_some());
+    assert_eq!(translate_for(true, "Отправить по ссылке"), "Send via link");
     set(false);
     assert_eq!(translate("Отправить по ссылке"), "Отправить по ссылке");
     assert_eq!(translate("Файл готов | Sendly"), "Файл готов | Sendly");
