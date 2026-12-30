@@ -18,13 +18,14 @@ recorded in [docs/VALIDATION.md](VALIDATION.md).
 - Shared edge reverse proxy: `/etc/vexner/Caddyfile` mounted read-only in container
   `vexner-caddy` (`caddy:2-alpine`, host network) with state volumes
   `vexner-caddy-config` and `vexner-caddy-data`. It routes `sendly.vexner.tech` to
-  `127.0.0.1:8080` and keeps `vexner.tech` (`127.0.0.1:8081`) and
-  `kinoteka.vexner.tech` (`127.0.0.1:8082`) plus HTTP-to-HTTPS redirects.
+  `127.0.0.1:8080` with `encode zstd gzip` for the static DOM assets, keeps
+  `vexner.tech` (`127.0.0.1:8081`) and `kinoteka.vexner.tech` (`127.0.0.1:8082`) plus
+  HTTP-to-HTTPS redirects.
 
 ## Build and release
 
-The server has 1 CPU and about 1.9 GiB RAM, so the WASM release build and static Linux
-backend are produced on the local development machine:
+The server has 1 CPU and about 1.9 GiB RAM, so the 191 KiB Rust/Wasm core build and static
+Linux backend are produced on the local development machine:
 
 ```sh
 make check
@@ -63,12 +64,15 @@ populated from tracked files only with `git archive`; secrets are never committe
 
    - `GET https://sendly.vexner.tech/readyz` -> 200 `{"status":"ok"}`;
    - `GET /api/v1/config` reports `encryption: e2ee_aes_256_gcm_v1`;
-   - `GET /` returns the Sendly HTML with `Cache-Control: no-store`, and the four routes
-     `/`, `/#send-code`, `/#receive`, `/#receive-code` load without a visible QR flow;
+   - `GET /` returns the Sendly HTML with `Cache-Control: no-store`, the four routes
+     `/`, `/#send-code`, `/#receive`, `/#receive-code` load without a visible QR flow,
+     and `/assets/app_bg.wasm` is a native-DOM core under 2 MiB with no Rune snippets;
    - an E2EE upload (magic `SDENC001`, header `X-Sendly-Encryption`), metadata read,
      byte-exact download, short-code capsule retrieval and deletion succeed and cleanup
      removes the test file;
-   - `https://vexner.tech` and `https://kinoteka.vexner.tech` stay available.
+   - `https://vexner.tech` and `https://kinoteka.vexner.tech` stay available;
+   - mobile Chromium and WebKit load the native DOM UI with WebGPU, WebGL, JSPI and canvas
+     acceleration unavailable, with no page errors and no `<canvas>` element.
 
 6. Record the deployed commit, image, release path, verification results and rollback
    path in `docs/VALIDATION.md`.

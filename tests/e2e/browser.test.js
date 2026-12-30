@@ -6,10 +6,10 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 import { inflateSync } from 'node:zlib';
-import { chromium } from 'playwright';
+import { chromium, webkit, devices } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 
-const A11Y = '[data-rune-a11y]';
+const A11Y = '[data-sendly-ui]';
 let server, browser, origin, temporary, dataDir;
 
 async function freePort() {
@@ -70,7 +70,7 @@ async function waitForRole(page, role, name, timeout = 30000) {
 async function waitForNoRole(page, role, name) {
   await page.waitForFunction(
     ({ role, name }) => {
-      const mirrors = document.querySelectorAll('[data-rune-a11y]');
+      const mirrors = document.querySelectorAll('[data-sendly-ui]');
       if (!mirrors.length) return true;
       const nodes = [...document.querySelectorAll(`[role="${role}"]`)];
       return !nodes.some((node) => (node.getAttribute('aria-label') || node.textContent || '').trim() === name);
@@ -148,6 +148,9 @@ async function activeFieldLabel(page) {
       ? element.getAttribute('aria-label') || ''
       : '';
   });
+}
+async function activeElementLabel(page) {
+  return page.evaluate(() => document.activeElement?.getAttribute?.('aria-label') || '');
 }
 async function readField(page, name) {
   return page
@@ -344,7 +347,7 @@ async function locatorBox(locator) {
 }
 async function leafTextBox(page, text) {
   const box = await page.evaluate((expected) => {
-    const nodes = [...document.querySelectorAll('[data-rune-a11y] *')];
+    const nodes = [...document.querySelectorAll('[data-sendly-ui] *')];
     const candidates = nodes.filter(
       (node) =>
         (node.textContent || '').trim() === expected &&
@@ -360,7 +363,7 @@ async function leafTextBox(page, text) {
 }
 async function leafTextStyle(page, text, tag = null) {
   return page.evaluate(({ expected, tag }) => {
-    const node = [...document.querySelectorAll('[data-rune-a11y] *')].find(
+    const node = [...document.querySelectorAll('[data-sendly-ui] *')].find(
       (item) =>
         item.children.length === 0 &&
         (item.textContent || '').trim() === expected &&
@@ -387,7 +390,7 @@ async function leafTextStyleOrFail(page, text, tag = null) {
 }
 async function childTextLines(page, label) {
   return page.evaluate((expected) => {
-    const button = [...document.querySelectorAll('[data-rune-a11y] button')].find(
+    const button = [...document.querySelectorAll('[data-sendly-ui] button')].find(
       (item) =>
         item.getAttribute('aria-label') === expected ||
         (item.textContent || '').trim() === expected ||
@@ -402,7 +405,7 @@ async function childTextLines(page, label) {
 }
 async function placeholderMetrics(page, label) {
   return page.evaluate((label) => {
-    const node = [...document.querySelectorAll('[data-rune-a11y] [role="textbox"]')].find(
+    const node = [...document.querySelectorAll('[data-sendly-ui] [role="textbox"]')].find(
       (item) => item.getAttribute('aria-label') === label,
     );
     if (!node) return null;
@@ -454,7 +457,7 @@ async function metadataRoute(page, id, patch) {
 
 before(async () => {
   await mkdir(resolve('work'), { recursive: true });
-  temporary = await mkdtemp(resolve('work/e2e-rune-'));
+  temporary = await mkdtemp(resolve('work/e2e-sendly-'));
   const port = await freePort();
   origin = `http://127.0.0.1:${port}`;
   browser = await chromium.launch();
@@ -912,12 +915,15 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
 
     await clickRole(page, 'button', 'Удалить');
     await waitForRole(page, 'dialog', 'Удалить передачу?');
+    assert.equal(await activeElementLabel(page), 'Отмена');
     await page.keyboard.press('Escape');
     await waitForNoRole(page, 'dialog', 'Удалить передачу?');
+    assert.equal(await activeElementLabel(page), 'Удалить');
     await clickRole(page, 'button', 'Удалить');
     await waitForRole(page, 'dialog', 'Удалить передачу?');
     await clickDialogButton(page, 'Удалить передачу?', 'Отмена');
     await waitForNoRole(page, 'dialog', 'Удалить передачу?');
+    assert.equal(await activeElementLabel(page), 'Удалить');
 
     let deleteAttempts = 0;
     await page.route('**/api/v1/files/*', async (route) => {
@@ -935,6 +941,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
     await waitForRole(page, 'button', 'Удаление…');
     await waitForText(page, 'Сервис занят');
     await waitForNoRole(page, 'dialog', 'Удалить передачу?');
+    assert.equal(await activeElementLabel(page), 'Удалить');
     await clickRole(page, 'button', 'Удалить');
     await waitForRole(page, 'dialog', 'Удалить передачу?');
     await clickDialogButton(page, 'Удалить передачу?', 'Удалить');
@@ -1220,12 +1227,12 @@ test('dark mode, keyboard expiry picker, dropped files, not-found routes and bas
     );
 
     const entered = await page.evaluate(() => {
-      const canvas = document.querySelector('canvas[data-rune-canvas]');
+      const target = document.querySelector('[data-sendly-ui]');
       window.__dropData = new DataTransfer();
       window.__dropData.items.add(
         new File(['dropped, kept private'], 'drop-secret.txt', { type: 'text/plain' }),
       );
-      const rect = canvas.getBoundingClientRect();
+      const rect = target.getBoundingClientRect();
       const init = {
         bubbles: true,
         cancelable: true,
@@ -1234,14 +1241,14 @@ test('dark mode, keyboard expiry picker, dropped files, not-found routes and bas
         clientY: rect.top + 120,
       };
       const enter = new DragEvent('dragenter', init);
-      canvas.dispatchEvent(enter);
+      target.dispatchEvent(enter);
       return { prevented: enter.defaultPrevented };
     });
     assert.equal(entered.prevented, true);
     await waitForRole(page, 'button', 'Отпустите файлы, чтобы добавить');
     await page.evaluate(() => {
-      const canvas = document.querySelector('canvas[data-rune-canvas]');
-      const rect = canvas.getBoundingClientRect();
+      const target = document.querySelector('[data-sendly-ui]');
+      const rect = target.getBoundingClientRect();
       const drop = new DragEvent('drop', {
         bubbles: true,
         cancelable: true,
@@ -1249,7 +1256,7 @@ test('dark mode, keyboard expiry picker, dropped files, not-found routes and bas
         clientX: rect.left + rect.width / 2,
         clientY: rect.top + 120,
       });
-      canvas.dispatchEvent(drop);
+      target.dispatchEvent(drop);
       delete window.__dropData;
     });
     await waitForText(page, 'drop-secret.txt');
@@ -1500,6 +1507,62 @@ test('language switch updates titles and labels between Russian and English', as
   }
 });
 
+test('language switch translates visible API errors both ways', async () => {
+  const { context, page } = await newPage();
+  try {
+    await page.route('**/api/v1/files', (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      return route.fulfill({ status: 503, json: { error: 'busy' } });
+    });
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    await clickRole(page, 'button', 'Language');
+    await waitForRole(page, 'option', 'English');
+    await clickRole(page, 'option', 'English');
+    await waitForTitle(page, 'Send via link | Sendly');
+    await chooseFiles(page, [fileEntry('error.txt', Buffer.from('x'))], 'Choose files or drop them here');
+    await waitForText(page, 'error.txt');
+    await clickRole(page, 'button', 'Create link');
+    await waitForText(page, 'Service is busy. Try again later');
+    await clickRole(page, 'button', 'Language');
+    await waitForRole(page, 'option', 'Русский');
+    await clickRole(page, 'option', 'Русский');
+    await waitForTitle(page, 'Отправить по ссылке | Sendly');
+    await waitForText(page, 'Сервис занят. Повторите позже');
+    assert.equal((await a11yText(page)).includes('Service is busy'), false);
+  } finally {
+    await context.close();
+  }
+});
+
+test('English share view translates file sizes and expiry dates', async () => {
+  const { context, page } = await newPage();
+  try {
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    await chooseFiles(page, [fileEntry('lang-size.txt', Buffer.from('12345'))]);
+    await waitForText(page, 'lang-size.txt');
+    await submitUpload(page);
+    await readShareLink(page);
+    await clickRole(page, 'button', 'Language');
+    await waitForRole(page, 'option', 'English');
+    await clickRole(page, 'option', 'English');
+    await waitForTitle(page, 'Files uploaded | Sendly');
+    await page.waitForFunction(() => {
+      const text = document.querySelector('[data-sendly-ui]')?.textContent || '';
+      return /Total: 5 B · Available until \d+ [A-Z][a-z]+ \d{4}, \d{2}:\d{2}/.test(text);
+    });
+    const text = await a11yText(page);
+    assert.equal(text.includes('5 Б'), false);
+    assert.equal(
+      /(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)/.test(text),
+      false,
+    );
+  } finally {
+    await context.close();
+  }
+});
+
 test('Sendly visual tokens use the neutral light and dark canvas', async () => {
   const light = await newPage();
   try {
@@ -1563,6 +1626,89 @@ test('boots without WebAssembly JSPI like mobile Safari', async () => {
     assert.deepEqual(errors, [], 'mobile Safari startup must not throw');
   } finally {
     await context.close();
+  }
+});
+
+test('boots without WebGPU or WebGL and renders a native DOM interface', async () => {
+  const { context, page } = await newPage({ viewport: { width: 390, height: 900 } });
+  const errors = [];
+  const requested = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('request', (request) => requested.push(request.url()));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'gpu', { value: undefined, configurable: true });
+    Object.defineProperty(WebAssembly, 'Suspending', { value: undefined, configurable: true });
+    Object.defineProperty(WebAssembly, 'promising', { value: undefined, configurable: true });
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      if (/webgl|webgpu|bitmaprenderer/.test(String(type))) return null;
+      return original.call(this, type, ...args);
+    };
+  });
+  try {
+    await page.goto(origin);
+    await waitForRole(page, 'heading', 'Отправить по ссылке', 10000);
+    await waitForUploadReady(page);
+    assert.equal(await page.locator('#boot-status').count(), 0, 'boot status clears after startup');
+    assert.equal(await page.locator('canvas').count(), 0, 'UI must be native DOM, not a canvas');
+    assert.equal(
+      await page.locator('[data-sendly-ui]').count(),
+      1,
+      'native UI root exposes data-sendly-ui',
+    );
+    assert.deepEqual(errors, [], 'native DOM startup must not throw without GPU APIs');
+    const assets = await page.evaluate(() =>
+      performance
+        .getEntriesByType('resource')
+        .filter((entry) => /\/assets\/(?:app(?:_bg\.wasm)?|ui|boot|app\.css)/.test(entry.name))
+        .map((entry) => ({ name: entry.name, bytes: entry.encodedBodySize })),
+    );
+    const totalAssetBytes = assets.reduce((sum, asset) => sum + asset.bytes, 0);
+    assert.ok(totalAssetBytes < 1_500_000, `mobile asset payload ${totalAssetBytes} exceeds 1.5 MB`);
+    assert.equal(
+      requested.some((url) => url.includes('/assets/snippets/')),
+      false,
+      'Legacy runtime snippets must not be requested',
+    );
+  } finally {
+    await context.close();
+  }
+});
+
+test('boots and completes an upload roundtrip in mobile WebKit without GPU APIs', async () => {
+  const webkitBrowser = await webkit.launch();
+  const errors = [];
+  try {
+    const context = await webkitBrowser.newContext({ ...devices['iPhone 13'] });
+    const page = await context.newPage();
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'gpu', { value: undefined, configurable: true });
+      Object.defineProperty(WebAssembly, 'Suspending', { value: undefined, configurable: true });
+      Object.defineProperty(WebAssembly, 'promising', { value: undefined, configurable: true });
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        if (/webgl|webgpu|bitmaprenderer/.test(String(type))) return null;
+        return original.call(this, type, ...args);
+      };
+    });
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    assert.equal(await page.locator('canvas').count(), 0);
+    assert.equal(await page.locator('[data-sendly-ui]').count(), 1);
+    await chooseFiles(page, [fileEntry('webkit-mobile.txt', Buffer.from('webkit mobile'))]);
+    await waitForText(page, 'webkit-mobile.txt');
+    await submitUpload(page);
+    const link = await readShareLink(page);
+    const recipient = await context.newPage();
+    recipient.on('pageerror', (error) => errors.push(error.message));
+    await recipient.goto(link);
+    await waitForRole(recipient, 'heading', 'Файл готов');
+    assert.equal(await recipient.locator('canvas').count(), 0);
+    assert.deepEqual(errors, [], 'mobile WebKit must not throw');
+    await context.close();
+  } finally {
+    await webkitBrowser.close();
   }
 });
 
@@ -1726,7 +1872,7 @@ async function assertNarrowTopbar(page, width) {
   await waitForNoRole(page, 'button', 'Отправить по коду');
   await page.waitForFunction(
     () => {
-      const rect = document.querySelector('[data-rune-a11y] h2')?.getBoundingClientRect();
+      const rect = document.querySelector('[data-sendly-ui] h2')?.getBoundingClientRect();
       return rect && rect.top < 160;
     },
     undefined,

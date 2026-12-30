@@ -33,6 +33,7 @@ SCENARIO_REQUIRED_CHECKS = {
     "S10": ("frontend-coverage", "e2e"),
     "S11": ("check-worker", "load-check"),
     "S12": ("load-check",),
+    "S13": ("check-worker", "e2e"),
 }
 
 LIMITATIONS = (
@@ -44,7 +45,7 @@ LIMITATIONS = (
     "and scenarios depending on it are reported as FAIL.",
     "Rust backend coverage uses cargo llvm-cov --summary-only when cargo-llvm-cov is available; "
     "branch coverage is reported only when the installed toolchain provides it. Frontend coverage "
-    "is measured by native cargo tests in frontend, while the wasm Rune UI is exercised by browser E2E.",
+    "is measured by native cargo tests in frontend; the native DOM UI and Wasm core are exercised by browser E2E.",
     "Known project-wide 100% line/branch coverage baseline gap remains a separate blocker; "
     "this report does not claim the coverage gate passed.",
     "Temporary load-check artifacts are written to a temporary directory; E2E writes only to "
@@ -253,7 +254,7 @@ def coverage_gate_status(
         return "NOT MET — known baseline gap"
     if rust_summary.branch_percent is None or node_summary.branch_percent is None:
         return "NOT VERIFIED — branch coverage unavailable"
-    return "NOT VERIFIED — wasm Rune UI remains exercised only by browser E2E"
+    return "NOT VERIFIED — native DOM UI state is exercised only by browser E2E"
 
 
 def _below_hundred(rust_summary: CoverageSummary, node_summary: CoverageSummary) -> bool:
@@ -391,7 +392,7 @@ def _node_coverage_line(node_summary: CoverageSummary | None) -> str:
         f"- Frontend coverage: {_format_percent(node_summary.line_percent)} line, "
         f"{_format_percent(node_summary.branch_percent)} branch, "
         f"{_format_percent(node_summary.function_percent)} functions "
-        "(native cargo test run; wasm Rune UI is exercised by browser E2E)."
+        "(native cargo test run; native DOM UI is exercised by browser E2E)."
     )
 
 

@@ -56,6 +56,15 @@ class PackageContractTests(unittest.TestCase):
         self.assertEqual(lockfile["name"], "sendly-browser-checks")
         self.assertEqual(lockfile["packages"][""]["name"], "sendly-browser-checks")
 
+class WebBuildContractTests(unittest.TestCase):
+    def test_build_script_emits_native_dom_bundle_without_bridge_patch(self):
+        script = read_text("scripts/build_web.sh")
+        self.assertIn("wasm-bindgen", script)
+        self.assertIn("ui.js", script)
+        self.assertIn("app.css", script)
+        self.assertNotIn("patch_web_bridge", script)
+        self.assertFalse((ROOT / "scripts" / "patch_web_bridge.py").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

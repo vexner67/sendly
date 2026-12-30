@@ -39,7 +39,7 @@ jobs:
             backend -> target
       - run: cargo install wasm-bindgen-cli --version 0.2.131 --locked
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: npm audit
       - run: make build
       - run: npm run test:e2e
