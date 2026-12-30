@@ -722,7 +722,6 @@ dependencies = [
  "rune-present",
  "rune-render-core",
  "rune-staging",
- "rune-wgsl",
  "rune-win32",
 ]
 
