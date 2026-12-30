@@ -1986,25 +1986,21 @@ test('narrow header uses a two-line menu toggle and GitHub link', async () => {
       closed[1].top - closed[0].bottom - 1 >= 4,
       'menu lines must be separated vertically',
     );
-    await page.evaluate(() => {
-      window.__openedLinks = [];
-      window.open = (...args) => {
-        window.__openedLinks.push(args);
-        return null;
-      };
-    });
+    await context.route('https://github.com/vexner67/sendly', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: '<title>GitHub</title>' }),
+    );
+    const popupPromise = context.waitForEvent('page');
     await clickRole(page, 'link', 'Sendly на GitHub');
-    assert.deepEqual(await page.evaluate(() => window.__openedLinks), [
-      ['https://github.com/vexner67/sendly', '_blank', 'noopener,noreferrer'],
-    ]);
+    const popup = await popupPromise;
+    await popup.waitForLoadState('domcontentloaded');
+    assert.equal(popup.url(), 'https://github.com/vexner67/sendly');
+    assert.equal(await popup.evaluate(() => window.opener), null, 'GitHub link must not expose an opener');
+    await popup.close();
     await clickRole(page, 'button', 'Открыть меню');
     const close = await waitForRole(page, 'button', 'Закрыть меню');
-    const expanded = await page.evaluate(() => {
-      const node = [...document.querySelectorAll('[role="button"]')].find(
-        (item) => item.getAttribute('aria-label') === 'Закрыть меню',
-      );
-      return node?.getAttribute('aria-expanded');
-    });
+    const expanded = await page.evaluate(
+      () => document.querySelector('[aria-label="Закрыть меню"]')?.getAttribute('aria-expanded'),
+    );
     assert.equal(expanded, 'true', 'menu toggle must expose its expanded state');
     await page.waitForTimeout(300);
     const opened = await headerMenuBands(page, await locatorBox(close));
