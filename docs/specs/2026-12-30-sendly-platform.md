@@ -62,8 +62,8 @@ Date: 2026-12-30
 - Frontend runtime details are specified in `2026-12-30-mobile-dom-frontend.md`.
 - `compose.yaml` defines service `sendly`, volume `sendly-data`, port
   `127.0.0.1:${SENDLY_PORT:-8080}:8080` and `SENDLY_*` environment variables.
-- Python tooling (`scripts/evaluate.py`, `scripts/load_check.py`, bridge patcher) and
-  `tests/tooling` use Sendly names and paths.
+- Python tooling (`scripts/evaluate.py`, `scripts/load_check.py`) and `tests/tooling`
+  use Sendly names and paths.
 
 ## Production server specification
 
