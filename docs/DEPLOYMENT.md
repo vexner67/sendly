@@ -2,9 +2,8 @@
 
 Date: 2026-12-30
 
-Status: target and release procedure for the clean Sendly stack. Production rollout verification
-is pending and is recorded in [docs/VALIDATION.md](VALIDATION.md) after deployment; this document
-does not claim that the rollout has already been verified.
+Status: target and release procedure for the Sendly stack. Production rollout verification is
+recorded in [docs/VALIDATION.md](VALIDATION.md).
 
 ## Production target
 

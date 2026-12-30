@@ -25,11 +25,11 @@ Date: 2026-12-30 (Europe/Moscow). Sendly platform.
   crypto, layout, license, locale, model, qr, recovery, theme, validation), and 55 Python
   tooling tests.
 - `make build`: PASS — produced `bin/sendly` with embedded Sendly frontend assets.
-- `npm run test:e2e`: PASS — 19 scenarios, including unprotected and protected flows,
+- `npm run test:e2e`: PASS — 20 scenarios, including unprotected and protected flows,
   link and code sending/receiving, ZIP archive, deletion dialog and recheck, code conflict
   retry, validation limits, configuration retry, legacy unlock, dark mode and accessibility,
   clipboard feedback, stale-operation cancellation, language switch, visual tokens,
-  responsive geometry, and desktop layout.
+  responsive geometry, narrow header two-line menu and GitHub link, and desktop layout.
 - Coverage gate: the project-wide 100% line and branch coverage requirement is not met by
   the current backend and frontend suites and is recorded here as an open limitation
   rather than a passing gate.
@@ -58,11 +58,12 @@ Production deployment of Sendly follows [docs/DEPLOYMENT.md](DEPLOYMENT.md) and 
 on 2026-12-30.
 
 - Target: `https://sendly.vexner.tech` on `31.57.28.32`.
-- Deployed commit: `8361f742af6eb6e13b6f97d241b65e734562bbbe` (`main`).
-- Release: `/opt/sendly/releases/8361f742af6eb6e13b6f97d241b65e734562bbbe`, active symlink
+- Deployed commit: `c329df3d853e6b5b0047cf9358c21f79e1f9dbc4` (`main`).
+- Release: `/opt/sendly/releases/c329df3d853e6b5b0047cf9358c21f79e1f9dbc4`, active symlink
   `/opt/sendly/current`, environment `/opt/sendly/shared/.env` (mode 0600, only
-  `SENDLY_PUBLIC_URL=https://sendly.vexner.tech` and empty trusted-proxy list).
-- Image and container: `sendly-release:8361f742af6eb6e13b6f97d241b65e734562bbbe`,
+  `SENDLY_PUBLIC_URL=https://sendly.vexner.tech` and empty trusted-proxy list). The prior
+  release `8361f742af6eb6e13b6f97d241b65e734562bbbe` is retained for rollback.
+- Image and container: `sendly-release:c329df3d853e6b5b0047cf9358c21f79e1f9dbc4`,
   container `sendly-sendly-1`, Compose project `sendly`, volume `sendly_sendly-data`.
 - Build path: local release WASM build and local
   `x86_64-unknown-linux-musl` static binary (`SDENC001` present and Sendly assets embedded);
@@ -86,17 +87,14 @@ on 2026-12-30.
     byte-exact download and delete succeeded; the smoke file was removed and the data
     volume returned to empty `files/`.
   - `https://vexner.tech/` and `https://kinoteka.vexner.tech/` -> 200.
+  - Compact header verified in Chromium at 390px: GitHub link 40x40 at `x=292, y=8`,
+    `href=https://github.com/vexner67/sendly`, and the 44x44 two-line menu toggle at
+    `x=334, y=6` to its right, matching the reviewed geometry.
 - Container inspection: `health=healthy`, `User=65532:65532`, read-only rootfs,
   `CapDrop=["ALL"]`, `no-new-privileges:true`, `Pids=64`, memory `268435456`,
   volume `sendly_sendly-data` mounted at `/data`; logs contain only the JSON startup line.
 - Rollback: releases use the atomic `/opt/sendly/current` symlink and Compose
   `up -d --no-build` procedure for switching to a retained release directory.
-
-## Boundaries
-
-No independent penetration or cryptographic audit has been performed. TLS termination,
-edge abuse controls, and backup/restore operation remain deployment responsibilities. The
-backend is intentionally single-process/local-disk.
 
 ## Boundaries
 
