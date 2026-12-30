@@ -372,12 +372,16 @@ const TRANSLATIONS: &[(&str, &str)] = &[
         "Files",
     ),
     (
-        "Меню ☰",
-        "Menu ☰",
+        "Открыть меню",
+        "Open menu",
     ),
     (
-        "Закрыть ×",
-        "Close ×",
+        "Закрыть меню",
+        "Close menu",
+    ),
+    (
+        "Sendly на GitHub",
+        "Sendly on GitHub",
     ),
     (
         "1 час",
