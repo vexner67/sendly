@@ -25,11 +25,12 @@ Date: 2026-12-30 (Europe/Moscow). Sendly platform.
   crypto, layout, license, locale, model, qr, recovery, theme, validation), and 55 Python
   tooling tests.
 - `make build`: PASS — produced `bin/sendly` with embedded Sendly frontend assets.
-- `npm run test:e2e`: PASS — 20 scenarios, including unprotected and protected flows,
+- `npm run test:e2e`: PASS — 21 scenarios, including unprotected and protected flows,
   link and code sending/receiving, ZIP archive, deletion dialog and recheck, code conflict
   retry, validation limits, configuration retry, legacy unlock, dark mode and accessibility,
   clipboard feedback, stale-operation cancellation, language switch, visual tokens,
-  responsive geometry, narrow header two-line menu and GitHub link, and desktop layout.
+  startup without WebAssembly JSPI, responsive geometry, narrow header two-line menu and
+  GitHub link, and desktop layout.
 - Coverage gate: the project-wide 100% line and branch coverage requirement is not met by
   the current backend and frontend suites and is recorded here as an open limitation
   rather than a passing gate.
@@ -58,12 +59,13 @@ Production deployment of Sendly follows [docs/DEPLOYMENT.md](DEPLOYMENT.md) and 
 on 2026-12-30.
 
 - Target: `https://sendly.vexner.tech` on `31.57.28.32`.
-- Deployed commit: `c329df3d853e6b5b0047cf9358c21f79e1f9dbc4` (`main`).
-- Release: `/opt/sendly/releases/c329df3d853e6b5b0047cf9358c21f79e1f9dbc4`, active symlink
+- Deployed commit: `cc0ba6331d79b91a408d2032a7b6ef7f1338b132` (`main`).
+- Release: `/opt/sendly/releases/cc0ba6331d79b91a408d2032a7b6ef7f1338b132`, active symlink
   `/opt/sendly/current`, environment `/opt/sendly/shared/.env` (mode 0600, only
-  `SENDLY_PUBLIC_URL=https://sendly.vexner.tech` and empty trusted-proxy list). The prior
-  release `8361f742af6eb6e13b6f97d241b65e734562bbbe` is retained for rollback.
-- Image and container: `sendly-release:c329df3d853e6b5b0047cf9358c21f79e1f9dbc4`,
+  `SENDLY_PUBLIC_URL=https://sendly.vexner.tech` and empty trusted-proxy list). Prior
+  releases `c329df3d853e6b5b0047cf9358c21f79e1f9dbc4` and
+  `8361f742af6eb6e13b6f97d241b65e734562bbbe` are retained for rollback.
+- Image and container: `sendly-release:cc0ba6331d79b91a408d2032a7b6ef7f1338b132`,
   container `sendly-sendly-1`, Compose project `sendly`, volume `sendly_sendly-data`.
 - Build path: local release WASM build and local
   `x86_64-unknown-linux-musl` static binary (`SDENC001` present and Sendly assets embedded);
@@ -87,6 +89,10 @@ on 2026-12-30.
     byte-exact download and delete succeeded; the smoke file was removed and the data
     volume returned to empty `files/`.
   - `https://vexner.tech/` and `https://kinoteka.vexner.tech/` -> 200.
+  - Mobile Safari compatibility verified on production: `/assets/app.js` contains no
+    `WebAssembly.Suspending`; Chromium mobile and WebKit iPhone loaded the app with
+    `WebAssembly.Suspending` and `WebAssembly.promising` undefined, rendered the upload
+    heading, cleared the boot status and logged no page errors.
   - Compact header verified in Chromium at 390px: GitHub link 40x40 at `x=292, y=8`,
     `href=https://github.com/vexner67/sendly`, and the 44x44 two-line menu toggle at
     `x=334, y=6` to its right, matching the reviewed geometry.
