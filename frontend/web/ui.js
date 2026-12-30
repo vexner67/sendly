@@ -129,7 +129,7 @@ function t(text) {
 }
 
 function mapCode(code, status = 0, retryAfter = 0) {
-  return t(mapError(code || '', status || 0, retryAfter || 0));
+  return mapError(code || '', status || 0, Number(retryAfter) || 0);
 }
 
 function messageForError(error) {
@@ -170,7 +170,7 @@ function parseRetryAfter(headers) {
   const raw = headers.get('Retry-After');
   if (!raw) return 0;
   const value = Number.parseInt(raw.trim(), 10);
-  return Number.isFinite(value) && value > 0 ? value : 0;
+  return Number.isFinite(value) && value > 0 ? Math.min(value, 0xffffffff) : 0;
 }
 
 async function request(method, path, { headers = {}, body = undefined, signal = undefined } = {}) {
@@ -218,6 +218,15 @@ async function requestJson(method, path, options = {}) {
 
 function nextTick() {
   return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function createRecoveryInfo(fragment, password) {
+  const info = createRecovery(fragment, password);
+  try {
+    return { code: info.code, id: info.id, capsule: info.capsule };
+  } finally {
+    info.free();
+  }
 }
 
 function beginOp() {
@@ -290,6 +299,7 @@ function applyUrl(url, push = false) {
   if (push) history.pushState(null, '', url);
   const parsed = JSON.parse(parseAppUrl(url));
   if (parsed.route === 'file') {
+    state.languageOpen = false;
     startFile(parsed.id, parsed.fragment, null);
     return;
   }
@@ -475,13 +485,13 @@ function togglePassword(target) {
 function toggleMenu() {
   state.menuOpen = !state.menuOpen;
   state.upload.ttlOpen = false;
-  render();
+  render('menu-toggle');
 }
 
 function toggleLanguage() {
   state.languageOpen = !state.languageOpen;
   state.upload.ttlOpen = false;
-  render(state.languageOpen ? 'language' : null);
+  render('language');
 }
 
 function closeLanguage() {
@@ -492,7 +502,7 @@ function closeLanguage() {
 function chooseLanguage(english) {
   state.english = Boolean(english);
   state.languageOpen = false;
-  render();
+  render('language');
 }
 
 function dismissError() {
@@ -520,6 +530,7 @@ function startFile(id, fragment, pendingPassword) {
   state.share = null;
   state.deleted = false;
   state.menuOpen = false;
+  state.languageOpen = false;
   render();
   (async () => {
     let result;
@@ -664,11 +675,15 @@ function startDecrypt(password) {
           throw apiError('', 0, errorCode(error), 0);
         }
         const files = [];
-        const count = transfer.fileCount();
-        for (let index = 0; index < count; index += 1) {
-          files.push({ name: transfer.fileName(index), bytes: transfer.fileBytes(index) });
+        let count;
+        try {
+          count = transfer.fileCount();
+          for (let index = 0; index < count; index += 1) {
+            files.push({ name: transfer.fileName(index), bytes: transfer.fileBytes(index) });
+          }
+        } finally {
+          transfer.free();
         }
-        transfer.free();
         outcome = { kind: 'ready', files };
       }
     } catch (error) {
@@ -997,15 +1012,18 @@ async function performUpload(op, input) {
   let encrypted;
   try {
     const payload = encryptFiles(names, contents, input.password, input.maxFileSize);
-    const body = payload.body;
-    const fragment = payload.fragment;
-    payload.free();
+    let body;
+    let fragment;
+    try {
+      body = payload.body;
+      fragment = payload.fragment;
+    } finally {
+      payload.free();
+    }
     let recovery = null;
     if (input.byCode) {
       try {
-        const info = createRecovery(fragment, input.password);
-        recovery = { code: info.code, id: info.id, capsule: info.capsule };
-        info.free();
+        recovery = createRecoveryInfo(fragment, input.password);
       } catch (error) {
         throw apiError('', 0, errorCode(error), 0);
       }
@@ -1042,9 +1060,7 @@ async function performUpload(op, input) {
       await nextTick();
       if (state.seq !== op) return null;
       try {
-        const info = createRecovery(encrypted.fragment, input.password);
-        recovery = { code: info.code, id: info.id, capsule: info.capsule };
-        info.free();
+        recovery = createRecoveryInfo(encrypted.fragment, input.password);
       } catch (error) {
         throw apiError('', 0, errorCode(error), 0);
       }
@@ -1181,14 +1197,14 @@ function copyText(text, flag) {
 function openDeleteDialog() {
   if (state.share && !state.share.deleting) {
     state.share.deleteDialog = true;
-    render();
+    render('delete-cancel');
   }
 }
 
 function closeDeleteDialog() {
   if (state.share && !state.share.deleting) {
     state.share.deleteDialog = false;
-    render();
+    render('delete-trigger');
   }
 }
 
@@ -1292,9 +1308,11 @@ async function recoverCode(id, code, password) {
   await nextTick();
   try {
     const opened = openRecovery(code, password, capsule);
-    const result = { id: opened.id, fragment: opened.fragment };
-    opened.free();
-    return result;
+    try {
+      return { id: opened.id, fragment: opened.fragment };
+    } finally {
+      opened.free();
+    }
   } catch (error) {
     const failure = errorCode(error);
     if (failure === 'invalid_code') {
@@ -1371,7 +1389,7 @@ function submitReceiveCode() {
 }
 
 function messageForErrorNoCode(raw) {
-  return t(raw);
+  return raw;
 }
 
 /* Rendering */
@@ -1404,7 +1422,7 @@ function mobileHeaderHtml() {
       ${brandHtml(true)}
       <div class="header-controls">
         ${githubLinkHtml()}
-        <button type="button" class="menu-toggle" data-action="toggle-menu" aria-label="${esc(t(label))}" aria-expanded="${open ? 'true' : 'false'}">
+        <button type="button" class="menu-toggle" data-field="menu-toggle" data-action="toggle-menu" aria-label="${esc(t(label))}" aria-expanded="${open ? 'true' : 'false'}">
           <span class="menu-line top"></span>
           <span class="menu-line bottom"></span>
         </button>
@@ -1459,7 +1477,7 @@ function ttlFieldHtml() {
   const disabled = !configReady() || state.upload.busy;
   const currentOption = state.ttlOptions.find((option) => option.seconds === state.upload.ttlSeconds);
   const currentLabel = currentOption ? t(currentOption.label) : '';
-  const menu = state.upload.ttlOpen ? `<div class="menu-list ttl-menu" role="listbox" aria-label="${esc(t('Срок хранения'))}">
+  const menu = state.upload.ttlOpen ? `<div class="ttl-backdrop" data-action="close-ttl"></div><div class="menu-list ttl-menu" role="listbox" aria-label="${esc(t('Срок хранения'))}">
     ${state.ttlOptions.map((option, index) => {
       const selected = option.seconds === state.upload.ttlSeconds;
       const highlighted = index === state.upload.ttlHighlight;
@@ -1510,7 +1528,7 @@ function fileRowHtml(file, index, disabled) {
   return `<div class="file-row">
     <div class="file-info">
       <span class="file-name">${esc(file.name)}</span>
-      <span class="file-size">${esc(formatSize(file.size))}</span>
+      <span class="file-size">${esc(t(formatSize(file.size)))}</span>
     </div>
     <button type="button" class="btn btn-neutral btn-small" data-action="remove-file" data-index="${index}" aria-label="${esc(t(`Убрать ${file.name}`))}" ${disabled ? 'disabled' : ''}><span>${esc(t('Убрать').toUpperCase())}</span></button>
   </div>`;
@@ -1521,7 +1539,7 @@ function selectedFilesHtml() {
   const total = files.reduce((sum, file) => sum + file.size, 0);
   return `<div class="card">
     <span class="section-title">${esc(t('Файлы'))}</span>
-    <span class="muted-text">${esc(t('Всего:'))} ${esc(formatSize(total))}</span>
+    <span class="muted-text">${esc(t('Всего:'))} ${esc(t(formatSize(total)))}</span>
     ${files.map((file, index) => fileRowHtml(file, index, state.upload.busy)).join('')}
   </div>`;
 }
@@ -1628,8 +1646,8 @@ function receiveViewHtml() {
 function metadataSummaryHtml(metadata, file) {
   return `<div class="stack">
     <span class="section-title">${esc(metadata.name)}</span>
-    <span class="body-text">${esc(t('Размер:'))} ${esc(formatSize(metadata.size))}</span>
-    <span class="body-text">${esc(t('Срок доступа:'))} ${esc(file.expiresLabel)}</span>
+    <span class="body-text">${esc(t('Размер:'))} ${esc(t(formatSize(metadata.size)))}</span>
+    <span class="body-text">${esc(t('Срок доступа:'))} ${esc(t(file.expiresLabel))}</span>
   </div>`;
 }
 
@@ -1695,14 +1713,14 @@ function fileViewHtml() {
     const fileRows = file.files.map((readyFile, index) => `<div class="file-row">
       <div class="file-info">
         <span class="file-name">${esc(readyFile.name)}</span>
-        <span class="file-size">${esc(formatSize(readyFile.bytes.length))}</span>
+        <span class="file-size">${esc(t(formatSize(readyFile.bytes.length)))}</span>
       </div>
       <button type="button" class="btn btn-secondary" data-action="save-file" data-index="${index}" aria-label="${esc(t(`Скачать: ${readyFile.name}`))}"><span>${esc(t('Скачать').toUpperCase())}</span></button>
     </div>`).join('');
     const header = `<div class="ready-header">
       <div class="ready-meta">
-        <span class="body-text">${esc(t('Размер:'))} ${esc(formatSize(file.totalSize))}</span>
-        <span class="body-text">${esc(t('Срок доступа:'))} ${esc(file.expiresLabel)}</span>
+        <span class="body-text">${esc(t('Размер:'))} ${esc(t(formatSize(file.totalSize)))}</span>
+        <span class="body-text">${esc(t('Срок доступа:'))} ${esc(t(file.expiresLabel))}</span>
       </div>
       ${file.files.length > 1 ? `<button type="button" class="btn btn-primary ready-archive" data-action="save-archive" aria-label="${esc(t('Скачать все'))}" ${file.archivePreparing ? 'disabled' : ''}><span>${esc(t('Скачать все').toUpperCase())}</span></button>` : ''}
     </div>`;
@@ -1735,7 +1753,7 @@ function shareViewHtml() {
     <div class="file-info">
       <span class="file-name">${esc(file.name)}</span>
     </div>
-    <span class="file-size">${esc(formatSize(file.size))}</span>
+    <span class="file-size">${esc(t(formatSize(file.size)))}</span>
   </div>`).join('');
   return `<div class="stack">
     ${headingHtml('Файлы загружены')}
@@ -1746,9 +1764,9 @@ function shareViewHtml() {
     <div class="card">
       <div class="card-heading-row">
         <span class="section-title">${esc(t('Файлы'))}</span>
-        <button type="button" class="btn btn-danger btn-small" data-action="open-delete" aria-label="${esc(t('Удалить'))}"><span>${esc(t('Удалить').toUpperCase())}</span></button>
+        <button type="button" class="btn btn-danger btn-small" data-field="delete-trigger" data-action="open-delete" aria-label="${esc(t('Удалить'))}"><span>${esc(t('Удалить').toUpperCase())}</span></button>
       </div>
-      <span class="muted-text">${esc(t('Всего:'))} ${esc(formatSize(share.totalSize))} · ${esc(t('Доступ до'))} ${esc(share.expiresAt)}</span>
+      <span class="muted-text">${esc(t('Всего:'))} ${esc(t(formatSize(share.totalSize)))} · ${esc(t('Доступ до'))} ${esc(t(share.expiresAt))}</span>
       ${files}
     </div>
   </div>`;
@@ -1825,7 +1843,7 @@ function deleteDialogHtml() {
       <span class="section-title">${esc(t('Удалить передачу?'))}</span>
       <span class="body-text">${esc(t('Ссылка или код перестанут работать. Уже скачанные копии останутся у получателей.'))}</span>
       <div class="dialog-actions">
-        <button type="button" class="btn btn-neutral" data-action="close-delete" aria-label="${esc(t('Отмена'))}" ${deleting ? 'disabled' : ''}><span>${esc(t('Отмена').toUpperCase())}</span></button>
+        <button type="button" class="btn btn-neutral" data-field="delete-cancel" data-action="close-delete" aria-label="${esc(t('Отмена'))}" ${deleting ? 'disabled' : ''}><span>${esc(t('Отмена').toUpperCase())}</span></button>
         <button type="button" class="btn btn-danger" data-action="confirm-delete" aria-label="${esc(t(confirmLabel))}" ${deleting ? 'disabled' : ''}><span>${esc(t(confirmLabel).toUpperCase())}</span></button>
       </div>
     </div>
@@ -1969,6 +1987,10 @@ function handleClick(event) {
     case 'choose-ttl':
       chooseTtl(Number(actionEl.dataset.index));
       break;
+    case 'close-ttl':
+      state.upload.ttlOpen = false;
+      render('ttl-trigger');
+      break;
     case 'toggle-password':
       togglePassword(actionEl.dataset.target);
       break;
@@ -2056,6 +2078,25 @@ function handleKeydown(event) {
       closeLanguage();
       return;
     }
+  }
+  if (event.key === 'Tab' && state.share && state.share.deleteDialog) {
+    const dialog = uiRoot.querySelector('.dialog');
+    if (dialog) {
+      const focusable = Array.from(dialog.querySelectorAll('button:not(:disabled), [href], input:not(:disabled)'));
+      if (focusable.length > 0) {
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const activeInDialog = dialog.contains(document.activeElement);
+        if (event.shiftKey && (!activeInDialog || document.activeElement === first)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && (!activeInDialog || document.activeElement === last)) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    }
+    return;
   }
   const active = document.activeElement;
   const field = active && active.getAttribute ? active.getAttribute('data-field') : null;

@@ -84,11 +84,6 @@ pub fn format_expiry(value: &str) -> String {
     )
 }
 
-#[wasm_bindgen(js_name = validateFileName)]
-pub fn validate_file_name(name: &str) -> bool {
-    validation::valid_file_name(name)
-}
-
 #[wasm_bindgen(js_name = validateSelectionError)]
 pub fn validate_selection_error(names: Array, sizes: Array, max_size: f64) -> String {
     let mut selection = Vec::with_capacity(names.length() as usize);
@@ -306,11 +301,6 @@ impl DecryptedTransfer {
     #[wasm_bindgen(js_name = fileCount)]
     pub fn file_count(&self) -> u32 {
         self.files.len() as u32
-    }
-
-    #[wasm_bindgen(js_name = totalSize)]
-    pub fn total_size(&self) -> f64 {
-        self.files.iter().map(|file| file.size as f64).sum::<f64>()
     }
 
     #[wasm_bindgen(js_name = fileName)]

@@ -65,7 +65,7 @@ fi
 
 mkdir -p "$out"
 find "$out" -mindepth 1 -maxdepth 1 ! -name '.keep' -exec rm -rf {} +
-wasm-bindgen --target web --out-dir "$out" --out-name app --remove-name-section "$wasm"
+wasm-bindgen --target web --out-dir "$out" --out-name app --remove-name-section --no-typescript "$wasm"
 cp "$root/frontend/web/favicon.svg" "$root/frontend/web/sendly-logo.svg" "$out/"
 cp "$root/frontend/web/index.html" "$root/frontend/web/boot.js" \
   "$root/frontend/web/boot.css" "$root/frontend/web/app.css" \

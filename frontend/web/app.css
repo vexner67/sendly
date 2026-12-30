@@ -797,10 +797,18 @@ body {
   z-index: 40;
 }
 
+.ttl-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  background: transparent;
+}
+
 .ttl-menu {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
+  z-index: 40;
 }
 
 .menu-option {
@@ -856,7 +864,7 @@ body {
   font-size: 13px;
   line-height: 20px;
   background: transparent;
-  z-index: 45;
+  z-index: 90;
 }
 
 .language-trigger:hover,
@@ -875,14 +883,14 @@ body {
   position: fixed;
   inset: 0;
   background: transparent;
-  z-index: 55;
+  z-index: 100;
 }
 
 .language-menu {
   position: fixed;
   right: 20px;
   bottom: 52px;
-  z-index: 60;
+  z-index: 110;
 }
 
 /* File lists and share views */
@@ -1108,7 +1116,7 @@ body {
   align-items: center;
   justify-content: center;
   background: var(--s-scrim);
-  z-index: 100;
+  z-index: 200;
 }
 
 .dialog {

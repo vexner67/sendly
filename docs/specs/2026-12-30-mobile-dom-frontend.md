@@ -53,9 +53,10 @@ Date: 2026-12-30
   explicit ARIA roles; headings are `<h2>`; alerts use `role="alert"`; status
   messages use `role="status"`; the delete confirmation is a modal
   `role="dialog"` with `aria-modal="true"` and Escape closes it.
-- Every input has an explicit label text element and `aria-label` matching the
-  visible label, `aria-invalid` when invalid, and password inputs expose the
-  show/hide label and placeholder exactly as before.
+- Every input has an accessible `aria-label` (`Ссылка на файлы`, `Код получения`,
+  `Пароль`, and so on), an explicit visible label or section title, `aria-invalid` when
+  invalid, and password inputs expose the show/hide label and placeholder exactly as
+  before.
 - Keyboard support: Escape closes popovers/dialog; TTL combobox supports
   Arrow/Page/Home/End/Enter/Space; focus is restored to the appropriate field
   after validation errors and to the dialog trigger where applicable.
@@ -66,7 +67,7 @@ Date: 2026-12-30
 
 - `scripts/build_web.sh` builds `frontend` for `wasm32-unknown-unknown`,
   runs the matching `wasm-bindgen --target web --out-dir <out> --out-name app
-  --remove-name-section`, and copies `frontend/web` static files plus website
+  --remove-name-section --no-typescript`, and copies `frontend/web` static files plus website
   fonts and licenses into the output. `scripts/patch_web_bridge.py` is removed.
 - `backend/assets` contains `index.html`, `boot.js`, `boot.css`, `app.css`,
   `ui.js`, `app.js` (wasm-bindgen glue), `app_bg.wasm`, `favicon.svg`,
