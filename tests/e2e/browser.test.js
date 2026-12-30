@@ -214,7 +214,7 @@ function paethPredictor(left, up, upperLeft) {
   if (leftDistance <= upDistance && leftDistance <= upperLeftDistance) return left;
   return upDistance <= upperLeftDistance ? up : upperLeft;
 }
-function readPngPixel(png, x, y) {
+function decodePng(png) {
   const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   assert.ok(png.subarray(0, 8).equals(signature), 'invalid PNG signature');
   let offset = 8;
@@ -244,14 +244,14 @@ function readPngPixel(png, x, y) {
   assert.equal(bitDepth, 8, 'only 8-bit PNG pixels are supported');
   assert.ok(colorType === 2 || colorType === 6, `unsupported PNG color type ${colorType}`);
   assert.equal(interlace, 0, 'interlaced PNG is not supported');
-  assert.ok(x >= 0 && x < width && y >= 0 && y < height, `pixel (${x}, ${y}) outside ${width}x${height}`);
   const bytesPerPixel = colorType === 6 ? 4 : 3;
   const stride = width * bytesPerPixel;
   const raw = inflateSync(Buffer.concat(idat));
   assert.equal(raw.length, (stride + 1) * height, 'unexpected PNG image data length');
+  const pixels = Buffer.alloc(stride * height);
   let previous = Buffer.alloc(stride);
   let current = Buffer.alloc(stride);
-  for (let row = 0; row <= y; row++) {
+  for (let row = 0; row < height; row++) {
     const start = row * (stride + 1);
     const filter = raw[start];
     for (let index = 0; index < stride; index++) {
@@ -269,10 +269,58 @@ function readPngPixel(png, x, y) {
       assert.ok(filter < predictors.length, `unsupported PNG filter ${filter}`);
       current[index] = predictors[filter] & 0xff;
     }
+    current.copy(pixels, row * stride);
     [previous, current] = [current, previous];
   }
-  const pixel = previous.subarray(x * bytesPerPixel, x * bytesPerPixel + bytesPerPixel);
-  return { r: pixel[0], g: pixel[1], b: pixel[2], a: bytesPerPixel === 4 ? pixel[3] : 255 };
+  return { width, height, bytesPerPixel, pixels };
+}
+function readPngPixel(png, x, y) {
+  const image = decodePng(png);
+  assert.ok(
+    x >= 0 && x < image.width && y >= 0 && y < image.height,
+    `pixel (${x}, ${y}) outside ${image.width}x${image.height}`,
+  );
+  const offset = (y * image.width + x) * image.bytesPerPixel;
+  const pixel = image.pixels.subarray(offset, offset + image.bytesPerPixel);
+  return {
+    r: pixel[0],
+    g: pixel[1],
+    b: pixel[2],
+    a: image.bytesPerPixel === 4 ? pixel[3] : 255,
+  };
+}
+function darkBands(png) {
+  const image = decodePng(png);
+  const bands = [];
+  for (let y = 0; y < image.height; y++) {
+    let count = 0;
+    let minX = image.width;
+    let maxX = -1;
+    for (let x = 0; x < image.width; x++) {
+      const offset = (y * image.width + x) * image.bytesPerPixel;
+      const brightness =
+        (image.pixels[offset] + image.pixels[offset + 1] + image.pixels[offset + 2]) / 3;
+      if (brightness < 128) {
+        count += 1;
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+      }
+    }
+    if (!count) continue;
+    const previous = bands[bands.length - 1];
+    if (previous && y === previous.bottom + 1) {
+      previous.bottom = y;
+      previous.minX = Math.min(previous.minX, minX);
+      previous.maxX = Math.max(previous.maxX, maxX);
+    } else {
+      bands.push({ top: y, bottom: y, minX, maxX });
+    }
+  }
+  return bands.map((band) => ({
+    ...band,
+    height: band.bottom - band.top + 1,
+    width: band.maxX - band.minX + 1,
+  }));
 }
 function assertNearPixel(pixel, expected, label) {
   for (const channel of ['r', 'g', 'b']) {
@@ -1603,9 +1651,11 @@ async function assertDesktopExpiryDropdown(page, expiry) {
 }
 async function assertNarrowTopbar(page, width) {
   const brand = await leafTextBox(page, 'SENDLY');
-  const menu = await roleBox(page, 'button', 'Меню ☰');
+  const github = await roleBox(page, 'link', 'Sendly на GitHub');
+  const menu = await roleBox(page, 'button', 'Открыть меню');
   for (const [box, label] of [
     [brand, 'brand'],
+    [github, 'github link'],
     [menu, 'menu button'],
   ]) {
     assertHorizontallyInside(box, width, label);
@@ -1614,8 +1664,28 @@ async function assertNarrowTopbar(page, width) {
       `${label} must fit in the compact 56px top navigation`,
     );
   }
-  assert.ok(menu.x > brand.x, 'menu button must sit to the right of the brand');
-  await clickRole(page, 'button', 'Меню ☰');
+  assertSameHeight(menu, 44, 'menu button');
+  assert.ok(Math.abs(menu.width - 44) <= 1, `menu button width ${menu.width} is not 44`);
+  assertSameHeight(github, 40, 'github link');
+  assert.ok(Math.abs(github.width - 40) <= 1, `github link width ${github.width} is not 40`);
+  assert.ok(github.x > brand.x, 'github link must sit to the right of the brand');
+  assert.ok(
+    github.x + github.width <= menu.x + 0.5,
+    'github link must sit to the left of the menu button',
+  );
+  assert.ok(
+    menu.x - (github.x + github.width) <= 3,
+    'github link must sit next to the menu button',
+  );
+  assert.ok(
+    Math.abs(centerY(github) - centerY(menu)) <= 1,
+    'github link and menu button must share a vertical center',
+  );
+  assert.ok(
+    Math.abs(menu.x + menu.width - (width - 12)) <= 1,
+    'menu button must use the compact topbar right offset',
+  );
+  await clickRole(page, 'button', 'Открыть меню');
   const navBoxes = [];
   for (const label of [
     'Отправить по ссылке',
@@ -1631,7 +1701,7 @@ async function assertNarrowTopbar(page, width) {
     navBoxes.every((box, index) => index === 0 || box.y > navBoxes[index - 1].y),
     'menu navigation items must stack vertically',
   );
-  await clickRole(page, 'button', 'Закрыть ×');
+  await clickRole(page, 'button', 'Закрыть меню');
   await waitForNoRole(page, 'button', 'Отправить по коду');
   await page.waitForFunction(
     () => {
@@ -1702,7 +1772,7 @@ async function assertNarrowLongName(page, width) {
   );
 }
 async function assertNarrowReceiveFields(page, width) {
-  await clickRole(page, 'button', 'Меню ☰');
+  await clickRole(page, 'button', 'Открыть меню');
   await clickRole(page, 'button', 'Получить по ссылке');
   await waitForRole(page, 'heading', 'Получить по ссылке');
   for (const [role, name, label] of [
@@ -1715,7 +1785,7 @@ async function assertNarrowReceiveFields(page, width) {
   assert.equal(await page.getByRole('textbox', { name: 'Код получения', exact: true }).count(), 0);
   assert.equal(await page.getByRole('textbox', { name: 'Пароль', exact: true }).count(), 0);
 
-  await clickRole(page, 'button', 'Меню ☰');
+  await clickRole(page, 'button', 'Открыть меню');
   await clickRole(page, 'button', 'Получить по коду');
   await waitForRole(page, 'heading', 'Получить по коду');
   for (const [role, name, label] of [
@@ -1727,6 +1797,17 @@ async function assertNarrowReceiveFields(page, width) {
     const box = await roleBox(page, role, name);
     assertHorizontallyInside(box, width, `${label} at ${width}px`);
   }
+}
+async function headerMenuBands(page, box) {
+  const png = await page.screenshot({
+    clip: {
+      x: Math.round(box.x),
+      y: Math.round(box.y),
+      width: Math.round(box.width),
+      height: Math.round(box.height),
+    },
+  });
+  return darkBands(png);
 }
 async function assertNarrowViewport(width) {
   const narrow = await newPage({ viewport: { width, height: 900 } });
@@ -1878,6 +1959,61 @@ test('responsive shell aligns navigation, titles, panels and fields including lo
   }
   for (const width of [320, 390, 768]) {
     await assertNarrowViewport(width);
+  }
+});
+
+test('narrow header uses a two-line menu toggle and GitHub link', async () => {
+  const { context, page } = await newPage({ viewport: { width: 390, height: 900 } });
+  try {
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    const menu = await roleBox(page, 'button', 'Открыть меню');
+    const github = await roleBox(page, 'link', 'Sendly на GitHub');
+    assert.equal(
+      await page.getByRole('link', { name: 'Sendly на GitHub', exact: true }).getAttribute('href'),
+      'https://github.com/vexner67/sendly',
+    );
+    const closed = await headerMenuBands(page, menu);
+    assert.equal(closed.length, 2, 'closed menu toggle must show exactly two lines');
+    for (const band of closed) {
+      assert.ok(
+        band.width >= 14 && band.width <= 18,
+        `menu line width ${band.width} must match the 16px two-line toggle`,
+      );
+      assert.ok(band.height <= 3, `menu line height ${band.height} must stay thin`);
+    }
+    assert.ok(
+      closed[1].top - closed[0].bottom - 1 >= 4,
+      'menu lines must be separated vertically',
+    );
+    await page.evaluate(() => {
+      window.__openedLinks = [];
+      window.open = (...args) => {
+        window.__openedLinks.push(args);
+        return null;
+      };
+    });
+    await clickRole(page, 'link', 'Sendly на GitHub');
+    assert.deepEqual(await page.evaluate(() => window.__openedLinks), [
+      ['https://github.com/vexner67/sendly', '_blank', 'noopener,noreferrer'],
+    ]);
+    await clickRole(page, 'button', 'Открыть меню');
+    const close = await waitForRole(page, 'button', 'Закрыть меню');
+    const expanded = await page.evaluate(() => {
+      const node = [...document.querySelectorAll('[role="button"]')].find(
+        (item) => item.getAttribute('aria-label') === 'Закрыть меню',
+      );
+      return node?.getAttribute('aria-expanded');
+    });
+    assert.equal(expanded, 'true', 'menu toggle must expose its expanded state');
+    await page.waitForTimeout(300);
+    const opened = await headerMenuBands(page, await locatorBox(close));
+    assert.equal(opened.length, 1, 'open menu toggle must form a single X mark');
+    assert.ok(opened[0].height >= 10, 'open menu toggle must rotate both lines into an X');
+    assert.ok(opened[0].width >= 10, 'open menu toggle must rotate both lines into an X');
+    assert.ok(github.x + github.width <= menu.x, 'GitHub link stays left of the menu toggle');
+  } finally {
+    await context.close();
   }
 });
 

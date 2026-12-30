@@ -26,6 +26,21 @@ fn desktop_lead_and_sidebar_nav_use_site_metrics() {
 }
 
 #[test]
+fn narrow_header_controls_match_two_line_menu_metrics() {
+    assert_eq!(ui::MENU_BUTTON_SIZE, 44.0);
+    assert_eq!(ui::MENU_LINE_WIDTH, 16.0);
+    assert_eq!(ui::MENU_LINE_HEIGHT, 1.5);
+    assert_eq!(ui::MENU_LINE_TOP, 21.5);
+    assert_eq!(ui::MENU_LINE_OFFSET, 3.5);
+    assert_eq!(ui::HEADER_CONTROL_RIGHT_INSET, 12.0);
+    assert_eq!(ui::GITHUB_BUTTON_SIZE, 40.0);
+    assert_eq!(ui::GITHUB_ICON_SIZE, 24.0);
+    assert_eq!(ui::HEADER_CONTROL_GAP, 2.0);
+    assert_eq!(ui::MENU_LINE_TOP - ui::MENU_LINE_OFFSET, 18.0);
+    assert_eq!(ui::MENU_LINE_TOP + ui::MENU_LINE_OFFSET, 25.0);
+}
+
+#[test]
 fn responsive_helpers_keep_1728px_frame_and_numbered_nav() {
     assert_eq!(ui::PAGE_MAX_WIDTH, 1728.0);
     assert_eq!(ui::CONTENT_MAX_WIDTH, 560.0);
