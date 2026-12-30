@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 import { inflateSync } from 'node:zlib';
-import { chromium } from 'playwright';
+import { chromium, webkit, devices } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 
 const A11Y = '[data-sendly-ui]';
@@ -148,6 +148,9 @@ async function activeFieldLabel(page) {
       ? element.getAttribute('aria-label') || ''
       : '';
   });
+}
+async function activeElementLabel(page) {
+  return page.evaluate(() => document.activeElement?.getAttribute?.('aria-label') || '');
 }
 async function readField(page, name) {
   return page
@@ -912,12 +915,15 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
 
     await clickRole(page, 'button', 'Удалить');
     await waitForRole(page, 'dialog', 'Удалить передачу?');
+    assert.equal(await activeElementLabel(page), 'Отмена');
     await page.keyboard.press('Escape');
     await waitForNoRole(page, 'dialog', 'Удалить передачу?');
+    assert.equal(await activeElementLabel(page), 'Удалить');
     await clickRole(page, 'button', 'Удалить');
     await waitForRole(page, 'dialog', 'Удалить передачу?');
     await clickDialogButton(page, 'Удалить передачу?', 'Отмена');
     await waitForNoRole(page, 'dialog', 'Удалить передачу?');
+    assert.equal(await activeElementLabel(page), 'Удалить');
 
     let deleteAttempts = 0;
     await page.route('**/api/v1/files/*', async (route) => {
@@ -935,6 +941,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
     await waitForRole(page, 'button', 'Удаление…');
     await waitForText(page, 'Сервис занят');
     await waitForNoRole(page, 'dialog', 'Удалить передачу?');
+    assert.equal(await activeElementLabel(page), 'Удалить');
     await clickRole(page, 'button', 'Удалить');
     await waitForRole(page, 'dialog', 'Удалить передачу?');
     await clickDialogButton(page, 'Удалить передачу?', 'Удалить');
@@ -1500,6 +1507,62 @@ test('language switch updates titles and labels between Russian and English', as
   }
 });
 
+test('language switch translates visible API errors both ways', async () => {
+  const { context, page } = await newPage();
+  try {
+    await page.route('**/api/v1/files', (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      return route.fulfill({ status: 503, json: { error: 'busy' } });
+    });
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    await clickRole(page, 'button', 'Language');
+    await waitForRole(page, 'option', 'English');
+    await clickRole(page, 'option', 'English');
+    await waitForTitle(page, 'Send via link | Sendly');
+    await chooseFiles(page, [fileEntry('error.txt', Buffer.from('x'))], 'Choose files or drop them here');
+    await waitForText(page, 'error.txt');
+    await clickRole(page, 'button', 'Create link');
+    await waitForText(page, 'Service is busy. Try again later');
+    await clickRole(page, 'button', 'Language');
+    await waitForRole(page, 'option', 'Русский');
+    await clickRole(page, 'option', 'Русский');
+    await waitForTitle(page, 'Отправить по ссылке | Sendly');
+    await waitForText(page, 'Сервис занят. Повторите позже');
+    assert.equal((await a11yText(page)).includes('Service is busy'), false);
+  } finally {
+    await context.close();
+  }
+});
+
+test('English share view translates file sizes and expiry dates', async () => {
+  const { context, page } = await newPage();
+  try {
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    await chooseFiles(page, [fileEntry('lang-size.txt', Buffer.from('12345'))]);
+    await waitForText(page, 'lang-size.txt');
+    await submitUpload(page);
+    await readShareLink(page);
+    await clickRole(page, 'button', 'Language');
+    await waitForRole(page, 'option', 'English');
+    await clickRole(page, 'option', 'English');
+    await waitForTitle(page, 'Files uploaded | Sendly');
+    await page.waitForFunction(() => {
+      const text = document.querySelector('[data-sendly-ui]')?.textContent || '';
+      return /Total: 5 B · Available until \d+ [A-Z][a-z]+ \d{4}, \d{2}:\d{2}/.test(text);
+    });
+    const text = await a11yText(page);
+    assert.equal(text.includes('5 Б'), false);
+    assert.equal(
+      /(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)/.test(text),
+      false,
+    );
+  } finally {
+    await context.close();
+  }
+});
+
 test('Sendly visual tokens use the neutral light and dark canvas', async () => {
   const light = await newPage();
   try {
@@ -1609,6 +1672,43 @@ test('boots without WebGPU or WebGL and renders a native DOM interface', async (
     );
   } finally {
     await context.close();
+  }
+});
+
+test('boots and completes an upload roundtrip in mobile WebKit without GPU APIs', async () => {
+  const webkitBrowser = await webkit.launch();
+  const errors = [];
+  try {
+    const context = await webkitBrowser.newContext({ ...devices['iPhone 13'] });
+    const page = await context.newPage();
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'gpu', { value: undefined, configurable: true });
+      Object.defineProperty(WebAssembly, 'Suspending', { value: undefined, configurable: true });
+      Object.defineProperty(WebAssembly, 'promising', { value: undefined, configurable: true });
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        if (/webgl|webgpu|bitmaprenderer/.test(String(type))) return null;
+        return original.call(this, type, ...args);
+      };
+    });
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    assert.equal(await page.locator('canvas').count(), 0);
+    assert.equal(await page.locator('[data-sendly-ui]').count(), 1);
+    await chooseFiles(page, [fileEntry('webkit-mobile.txt', Buffer.from('webkit mobile'))]);
+    await waitForText(page, 'webkit-mobile.txt');
+    await submitUpload(page);
+    const link = await readShareLink(page);
+    const recipient = await context.newPage();
+    recipient.on('pageerror', (error) => errors.push(error.message));
+    await recipient.goto(link);
+    await waitForRole(recipient, 'heading', 'Файл готов');
+    assert.equal(await recipient.locator('canvas').count(), 0);
+    assert.deepEqual(errors, [], 'mobile WebKit must not throw');
+    await context.close();
+  } finally {
+    await webkitBrowser.close();
   }
 });
 
