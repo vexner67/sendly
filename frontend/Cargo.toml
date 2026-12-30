@@ -1,0 +1,39 @@
+[package]
+name = "sendly-web"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "sendly_web"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+aes-gcm = "0.10.3"
+sha2 = "0.10"
+hmac = "0.12"
+pbkdf2 = "0.12"
+base64 = "0.22"
+zeroize = "1"
+getrandom = { version = "0.2", features = ["js"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+qrcode = { version = "0.14", default-features = false }
+rune = { git = "https://github.com/anomalyco/rune", rev = "189d532bc9ddbf391991b24d201961a9760e449e" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.131"
+wasm-bindgen-futures = "=0.4.81"
+js-sys = "=0.3.108"
+web-sys = { version = "=0.3.108", features = ["Window", "Document", "Element", "HtmlAnchorElement", "Request", "RequestInit", "RequestMode", "RequestCredentials", "RequestCache", "RequestRedirect", "Headers", "Response", "AbortController", "AbortSignal", "Blob", "BlobPropertyBag", "Url", "Location", "console"] }
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.test.package."*"]
+opt-level = 3
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+panic = "abort"

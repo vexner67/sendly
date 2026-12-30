@@ -1,0 +1,12 @@
+.git
+.env
+data
+work
+bin
+outputs
+frontend/target
+backend/target
+node_modules
+backend/assets
+test-results
+playwright-report

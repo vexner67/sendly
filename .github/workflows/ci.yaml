@@ -1,0 +1,45 @@
+name: verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            frontend -> target
+            backend -> target
+      - run: cargo install wasm-bindgen-cli --version 0.2.131 --locked
+      - run: make check
+      - run: make build
+      - run: cargo install cargo-llvm-cov --locked
+      - run: cargo llvm-cov --manifest-path backend/Cargo.toml --summary-only
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            frontend -> target
+            backend -> target
+      - run: cargo install wasm-bindgen-cli --version 0.2.131 --locked
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm audit
+      - run: make build
+      - run: npm run test:e2e

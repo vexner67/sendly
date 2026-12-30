@@ -1,0 +1,196 @@
+openapi: 3.1.0
+info:
+  title: Sendly
+  version: 2.1.0
+  description: Sendly browser-encrypted file sharing. Keys and new-file passwords never enter this API. The visible UI offers link and short-code send/receive routes and has no QR-code flow.
+paths:
+  /healthz:
+    get:
+      responses:
+        '200': { description: Process is running }
+  /readyz:
+    get:
+      responses:
+        '200': { description: Service is running; no scanner dependency }
+  /api/v1/config:
+    get:
+      responses:
+        '200':
+          description: Current browser encryption version and limits
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [
+                    max_file_size,
+                    max_ciphertext_size,
+                    default_ttl_seconds,
+                    max_ttl_seconds,
+                    max_password_characters,
+                    encryption,
+                  ]
+                properties:
+                  max_file_size: { type: integer, minimum: 1 }
+                  max_ciphertext_size: { type: integer, minimum: 40 }
+                  default_ttl_seconds: { type: integer }
+                  max_ttl_seconds: { type: integer }
+                  max_password_characters: { type: integer, const: 32 }
+                  encryption: { const: e2ee_aes_256_gcm_v1 }
+  /api/v1/files:
+    post:
+      description: Upload opaque browser ciphertext. Filename/password headers are rejected. The server cannot authenticate encrypted contents.
+      parameters:
+        - in: header
+          name: X-Sendly-Encryption
+          required: true
+          schema: { const: e2ee_aes_256_gcm_v1 }
+        - in: header
+          name: X-Expires-In
+          schema: { type: integer, minimum: 60, maximum: 1209600 }
+        - in: header
+          name: X-Recovery-ID
+          description: Optional ID derived locally from a short code for send-by-code transfers. Requires X-Recovery-Capsule.
+          schema: { type: string, pattern: '^[A-Za-z0-9_-]{32}$' }
+        - in: header
+          name: X-Recovery-Capsule
+          description: Optional browser-encrypted protected fragment for send-by-code transfers. Requires X-Recovery-ID. Never contains a plaintext key, password or fragment.
+          schema: { type: string, pattern: '^1\.[A-Za-z0-9_-]{204}$' }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              {
+                type: string,
+                format: binary,
+                description: SDENC001 container from the browser client,
+              }
+      responses:
+        '201':
+          description: Published. The browser appends its secret URL fragment locally.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [file, share_url, delete_token]
+                properties:
+                  file: { $ref: '#/components/schemas/File' }
+                  share_url:
+                    {
+                      type: string,
+                      format: uri,
+                      description: Contains no fragment or encryption key,
+                    }
+                  delete_token:
+                    { type: string, description: Returned once; independent from encryption keys }
+        '400': { description: Invalid container, mode or prohibited plaintext metadata headers }
+        '409': { description: Duplicate file ID; retry with a fresh short code }
+        '413': { description: Ciphertext exceeds configured cap }
+        '415': { description: Expected application/octet-stream }
+        '429': { description: Rate limited }
+        '503': { description: Concurrency limit reached }
+        '507': { description: Storage quota reached }
+  /api/v1/files/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/ID' }
+    get:
+      responses:
+        '200':
+          description: Public metadata; E2EE names and plaintext sizes are not exposed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/File' }
+        '404': { description: Missing, deleted or expired }
+    delete:
+      security: [{ deletionCapability: [] }]
+      responses:
+        '204': { description: Deleted }
+        '401': { description: Wrong or missing deletion capability }
+        '404': { description: Missing, deleted or expired }
+  /api/v1/files/{id}/recovery:
+    parameters:
+      - { $ref: '#/components/parameters/ID' }
+    get:
+      description: Returns the opaque password-encrypted fragment capsule. The code and password never enter the request. Limited to 10 requests per minute per IP.
+      responses:
+        '200':
+          description: Decrypt locally using the code and password; never fall back to server unlock.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [capsule]
+                additionalProperties: false
+                properties:
+                  capsule: { type: string, pattern: '^1\.[A-Za-z0-9_-]{204}$' }
+        '404': { description: Missing, deleted, expired or no recovery capsule }
+        '429': { description: Rate limited (10 requests per minute per IP) }
+  /api/v1/files/{id}/download:
+    parameters:
+      - { $ref: '#/components/parameters/ID' }
+    get:
+      description: New records return exact opaque ciphertext with a generic filename. Legacy protected records require their existing access token.
+      responses:
+        '200':
+          description: Attachment. Browser authenticates and decrypts E2EE files locally.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401': { description: Missing/invalid legacy access grant }
+        '404': { description: Missing, deleted or expired }
+  /api/v1/files/{id}/unlock:
+    parameters:
+      - { $ref: '#/components/parameters/ID' }
+    post:
+      deprecated: true
+      description: Legacy server-encrypted files only. E2EE files reject this operation; their passwords stay in the browser.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              properties:
+                password: { type: string, writeOnly: true }
+      responses:
+        '200':
+          description: Short-lived legacy grant
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  expires_at: { type: string, format: date-time }
+        '400': { description: E2EE record or invalid request }
+        '401': { description: Wrong legacy password }
+components:
+  securitySchemes:
+    deletionCapability: { type: http, scheme: bearer }
+  parameters:
+    ID:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{32}$' }
+  schemas:
+    File:
+      type: object
+      required: [id, size, created_at, expires_at, encryption, password_protected]
+      properties:
+        id: { type: string }
+        name:
+          { type: string, description: Empty for E2EE; original filename for legacy records only }
+        size:
+          { type: integer, description: Ciphertext length for E2EE; plaintext length for legacy }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        password_protected:
+          {
+            type: boolean,
+            description: Legacy password flag. E2EE clients use their secret URL fragment; this flag does not describe recovery availability.,
+          }
+        encryption: { enum: [e2ee_aes_256_gcm_v1, server_side_aes_256_gcm] }
