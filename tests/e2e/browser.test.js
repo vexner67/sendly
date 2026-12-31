@@ -375,7 +375,10 @@ async function leafTextStyle(page, text, tag = null) {
       width: rect.width,
       height: rect.height,
       fontSize: style.fontSize,
+      fontWeight: style.fontWeight,
       lineHeight: style.lineHeight,
+      letterSpacing: style.letterSpacing,
+      fontFamily: style.fontFamily,
       textAlign: style.textAlign,
     };
   }, { expected: text, tag });
@@ -2004,6 +2007,56 @@ test('desktop page shows the GitHub corner link in the opencode.ai position', as
     } finally {
       await context.close();
     }
+  }
+});
+
+test('receive code password label uses the same font as the code label', async () => {
+  const { context, page } = await newPage({ viewport: { width: 1280, height: 1100 } });
+  try {
+    await page.goto(`${origin}/#receive-code`);
+    await waitForRole(page, 'heading', 'Получить по коду');
+    await waitForRole(page, 'textbox', 'Код получения');
+    const codeLabel = await leafTextStyleOrFail(page, 'Код');
+    const passwordLabel = await leafTextStyleOrFail(page, 'Пароль');
+    for (const key of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']) {
+      assert.equal(passwordLabel[key], codeLabel[key], `password label ${key}`);
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test('password fields do not expose credential inputs to browser password managers', async () => {
+  const { context, page } = await newPage({ viewport: { width: 1280, height: 1100 } });
+  try {
+    await page.goto(`${origin}/#receive-code`);
+    await waitForRole(page, 'heading', 'Получить по коду');
+    await fillField(page, 'Пароль', 'secret-pass');
+    const state = await page.evaluate(() => ({
+      activeTag: document.activeElement?.tagName,
+      activeType: document.activeElement?.getAttribute('type'),
+      activeAutocomplete: document.activeElement?.getAttribute('autocomplete'),
+      activeName: document.activeElement?.getAttribute('name'),
+      passwordInputs: document.querySelectorAll('input[type="password"]').length,
+      formAutocomplete: document.querySelector('form')?.getAttribute('autocomplete'),
+      proxyInputs: [...document.querySelectorAll('form input')].map((input) => ({
+        type: input.type,
+        autocomplete: input.getAttribute('autocomplete'),
+        name: input.getAttribute('name'),
+      })),
+    }));
+    assert.equal(state.activeTag, 'INPUT');
+    assert.equal(state.activeType, 'text');
+    assert.equal(state.activeAutocomplete, 'off');
+    assert.equal(state.activeName, null);
+    assert.equal(state.passwordInputs, 0);
+    assert.equal(state.formAutocomplete, 'off');
+    assert.ok(
+      state.proxyInputs.every((input) => input.autocomplete !== 'current-password' && input.autocomplete !== 'new-password'),
+      'hidden proxies must not request password autofill',
+    );
+  } finally {
+    await context.close();
   }
 });
 

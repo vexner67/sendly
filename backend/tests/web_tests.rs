@@ -167,6 +167,20 @@ fn sendly_brand_mark_and_favicon_use_the_vexner_logo_artwork() {
 }
 
 #[test]
+fn rune_bridge_disables_browser_password_autofill() {
+    let bridge = snapshot()
+        .iter()
+        .find(|(name, _)| name.ends_with("/bridge.js"))
+        .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
+        .expect("embedded Rune bridge");
+    assert!(bridge.contains("password.type = 'text';"));
+    assert!(bridge.contains("form.setAttribute('autocomplete', 'off');"));
+    assert!(bridge.contains("setAttrIfChanged(field, 'autocomplete', 'off');"));
+    assert!(bridge.contains("removeAttrIfPresent(field, 'name');"));
+    assert!(!bridge.contains("password.autocomplete = 'current-password';"));
+}
+
+#[test]
 fn embedded_ui_assets_are_lightweight_native_dom_bundle() {
     let wasm = asset("app_bg.wasm");
     assert!(

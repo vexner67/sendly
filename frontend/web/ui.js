@@ -1475,13 +1475,16 @@ function passwordFieldHtml({
   disabled,
   extraError = '',
   wrapperClass = '',
-  autocomplete,
 }, motion) {
   const labelText = t(label);
+  const maskable = typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
+    && CSS.supports('-webkit-text-security', 'disc');
+  const inputType = !visible && !maskable ? 'password' : 'text';
+  const maskedClass = !visible && maskable ? ' masked' : '';
   return `<div class="field password-field ${wrapperClass}">
     <span class="field-label">${esc(labelText)}</span>
     <div class="password-control">
-      <input class="text-input" type="${visible ? 'text' : 'password'}" role="textbox" data-field="${key}" aria-label="${esc(labelText)}" aria-placeholder="${esc(PASSWORD_PLACEHOLDER)}" placeholder="${esc(PASSWORD_PLACEHOLDER)}" value="${esc(value)}" aria-invalid="${invalid ? 'true' : 'false'}" autocomplete="${autocomplete}" spellcheck="false" autocapitalize="off" autocorrect="off" ${disabled ? 'disabled' : ''}>
+      <input class="text-input${maskedClass}" type="${inputType}" role="textbox" data-field="${key}" aria-label="${esc(labelText)}" aria-placeholder="${esc(PASSWORD_PLACEHOLDER)}" placeholder="${esc(PASSWORD_PLACEHOLDER)}" value="${esc(value)}" aria-invalid="${invalid ? 'true' : 'false'}" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" ${disabled ? 'disabled' : ''}>
       <button type="button" class="password-toggle" data-action="toggle-password" data-target="${key}" aria-label="${esc(t(visible ? 'Скрыть пароль' : 'Показать пароль'))}" ${disabled ? 'disabled' : ''}><span>${esc(t(visible ? 'Скрыть' : 'Показать'))}</span></button>
       ${requiredAlertHtml(key, motion)}
     </div>
@@ -1592,7 +1595,6 @@ function uploadViewHtml(motion) {
     invalid: overlong,
     disabled,
     wrapperClass: 'upload-password-field',
-    autocomplete: 'new-password',
   }, motion);
   const submitLabel = byCode ? 'Создать код' : 'Создать ссылку';
   const card = `<div class="card primary-form">
@@ -1654,7 +1656,6 @@ function receiveViewHtml(motion) {
           invalid: passwordInvalid,
           disabled,
           extraError: passwordError,
-          autocomplete: 'current-password',
         }, motion)}
       </div>
       <button type="button" class="btn btn-primary" data-action="submit-receive-code" aria-label="${esc(t('Продолжить'))}" ${disabled ? 'disabled' : ''}><span>${esc(t('Продолжить').toUpperCase())}</span></button>
@@ -1693,7 +1694,6 @@ function fileViewHtml(motion) {
         visible: file.passwordVisible,
         invalid: file.passwordInvalid,
         disabled: false,
-        autocomplete: 'current-password',
       }, motion)}
       <button type="button" class="btn btn-primary" data-action="submit-file-password" aria-label="${esc(t('Получить'))}"><span>${esc(t('Получить').toUpperCase())}</span></button>
     </div>`);
@@ -1711,7 +1711,6 @@ function fileViewHtml(motion) {
           visible: file.passwordVisible,
           invalid: file.passwordInvalid,
           disabled: file.busy,
-          autocomplete: 'current-password',
         }, motion)}
         ${ready
           ? `<button type="button" class="btn btn-primary" data-action="save-legacy" aria-label="${esc(t('Скачать файл'))}" ${file.busy ? 'disabled' : ''}><span>${esc(t('Скачать файл').toUpperCase())}</span></button>`

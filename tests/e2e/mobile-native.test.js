@@ -100,6 +100,38 @@ test('mobile WebKit loads the fast native DOM interface', async () => {
       red: !!node.querySelector('path[fill="#fd2127"]'),
     }));
     assert.deepEqual(brand, { viewBox: '0 0 90 90', red: true });
+    const uploadPassword = await page.locator('input[data-field="upload-password"]').evaluate((node) => ({
+      type: node.type,
+      autocomplete: node.getAttribute('autocomplete'),
+      name: node.getAttribute('name'),
+      textSecurity: getComputedStyle(node).webkitTextSecurity,
+    }));
+    assert.deepEqual(uploadPassword, {
+      type: 'text',
+      autocomplete: 'off',
+      name: null,
+      textSecurity: 'disc',
+    });
+    await page.goto(`${origin}/#receive-code`);
+    await page.getByRole('heading', { name: 'Получить по коду', exact: true }).first().waitFor();
+    const labelFonts = await page.evaluate(() => {
+      const font = (selector, text) => {
+        const node = [...document.querySelectorAll(selector)].find((item) => item.textContent.trim() === text);
+        const style = getComputedStyle(node);
+        return {
+          fontFamily: style.fontFamily,
+          fontSize: style.fontSize,
+          fontWeight: style.fontWeight,
+          lineHeight: style.lineHeight,
+          letterSpacing: style.letterSpacing,
+        };
+      };
+      return {
+        code: font('.section-title', 'Код'),
+        password: font('.password-field .field-label', 'Пароль'),
+      };
+    });
+    assert.deepEqual(labelFonts.password, labelFonts.code);
     assert.equal(requested.some((url) => url.includes('/assets/rune/')), false);
     assert.deepEqual(errors, []);
     await context.close();

@@ -2584,7 +2584,7 @@ fn password_field(
         .gap(6.0)
         .child(
             text(label.to_string())
-                .font(Palette::label())
+                .font(Palette::section())
                 .color(palette.ink),
         )
         .child(
