@@ -1187,11 +1187,24 @@ body {
   white-space: nowrap;
 }
 
-.error-notice {
+.notification-stack {
   position: fixed;
+  top: 64px;
   right: 16px;
-  bottom: 64px;
   width: min(360px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 80;
+  pointer-events: none;
+}
+
+.notification-stack > * {
+  pointer-events: auto;
+}
+
+.error-notice {
+  width: 100%;
   padding: 16px;
   display: flex;
   align-items: flex-start;
@@ -1199,7 +1212,6 @@ body {
   border-radius: 8px;
   background: var(--s-field-fill);
   box-shadow: var(--s-shadow-menu);
-  z-index: 80;
 }
 
 .error-notice-icon {
@@ -1304,11 +1316,11 @@ body {
 @keyframes notice-enter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateX(12px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateX(0);
   }
 }
 
@@ -1353,11 +1365,11 @@ body {
 @keyframes notice-exit {
   from {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateX(0);
   }
   to {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateX(12px);
   }
 }
 

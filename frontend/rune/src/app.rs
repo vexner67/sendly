@@ -16,11 +16,26 @@ use rune::{
 
 const LOCKED_TITLE: &str = "Получение файла | Sendly";
 const GITHUB_URL: &str = "https://github.com/vexner67/sendly";
+const LEGACY_WARNING: &str =
+    "Этот файл загружен до перехода на сквозное шифрование. Он расшифровывается сервером.";
 
 #[derive(Clone)]
 struct StatusMessage {
     text: String,
     error: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NotificationKind {
+    Error,
+    Info,
+    Warning,
+}
+
+struct Notification {
+    key: String,
+    kind: NotificationKind,
+    text: String,
 }
 
 impl StatusMessage {
@@ -1844,7 +1859,7 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
     } else {
         root
     };
-    let root = with_error_notice(root, state, &palette, window_width);
+    let root = with_notifications(root, state, &palette, window_width);
     let root = with_language(root, state, &palette);
     let root = with_delete_dialog(root, state, &palette);
     interaction_motion(root).busy(state.is_busy())
@@ -2243,11 +2258,6 @@ fn upload_view(state: &State, palette: &Palette, window_width: f32) -> El {
         "Отправить по ссылке"
     };
     let mut children = vec![ui::heading(title, palette, window_width)];
-    if let Some(status) = &state.upload.status {
-        if !status.error {
-            children.push(ui::status_box(&status.text, false, palette));
-        }
-    }
     match &state.config {
         ConfigState::Loading => {}
         ConfigState::Failed(message) => {
@@ -2779,7 +2789,6 @@ fn file_view(state: &State, palette: &Palette, window_width: f32) -> El {
         }
         FilePhase::LegacyLocked => {
             children.push(ui::heading("Получение файла", palette, window_width));
-            children.push(legacy_warning(palette));
             if let Some(metadata) = &file.metadata {
                 children.push(ui::card(
                     vec![
@@ -2811,7 +2820,6 @@ fn file_view(state: &State, palette: &Palette, window_width: f32) -> El {
         }
         FilePhase::LegacyReady => {
             children.push(ui::heading("Файл готов", palette, window_width));
-            children.push(legacy_warning(palette));
             if let Some(metadata) = &file.metadata {
                 children.push(ui::card(
                     vec![
@@ -2822,11 +2830,6 @@ fn file_view(state: &State, palette: &Palette, window_width: f32) -> El {
                     ],
                     palette,
                 ));
-            }
-            if let Some(status) = &file.status {
-                if !status.error {
-                    children.push(ui::status_box(&status.text, false, palette));
-                }
             }
         }
         FilePhase::Working => {
@@ -2917,11 +2920,6 @@ fn file_view(state: &State, palette: &Palette, window_width: f32) -> El {
                 );
             }
             children.push(ui::card(ready_card, palette));
-            if let Some(status) = &file.status {
-                if !status.error {
-                    children.push(ui::status_box(&status.text, false, palette));
-                }
-            }
         }
         FilePhase::Error => {
             children.push(ui::heading(
@@ -2930,11 +2928,6 @@ fn file_view(state: &State, palette: &Palette, window_width: f32) -> El {
                 window_width,
             ));
 
-            if let Some(status) = &file.status {
-                if !status.error {
-                    children.push(ui::status_box(&status.text, false, palette));
-                }
-            }
             children.push(
                 ui::primary_button("file-retry", "Повторить", palette)
                     .on_press(|state: &mut State, tx: &mut Tx| state.retry_file(tx)),
@@ -2942,13 +2935,6 @@ fn file_view(state: &State, palette: &Palette, window_width: f32) -> El {
         }
     }
     col().w_full().gap(16.0).children(children)
-}
-
-fn legacy_warning(palette: &Palette) -> El {
-    ui::warning_box(
-        "Этот файл загружен до перехода на сквозное шифрование. Он расшифровывается сервером.",
-        palette,
-    )
 }
 
 fn metadata_summary(metadata: &FileMetadata, file: &FileState, palette: &Palette) -> El {
@@ -3357,7 +3343,27 @@ fn field_error(invalid: bool, status: Option<&StatusMessage>, palette: &Palette)
     }
 }
 
-fn with_error_notice(root: El, state: &State, palette: &Palette, width: f32) -> El {
+fn notification_items(state: &State) -> Vec<Notification> {
+    let mut notifications = Vec::new();
+    if let Some(status) = error_status(state) {
+        notifications.push(Notification {
+            key: format!("error-notice-{}", status.text),
+            kind: NotificationKind::Error,
+            text: status.text.clone(),
+        });
+    }
+    if state.share.is_some() {
+        return notifications;
+    }
+    match state.route {
+        Route::Upload | Route::UploadCode => collect_upload_notification(state, &mut notifications),
+        Route::File { .. } => collect_file_notifications(state, &mut notifications),
+        _ => {}
+    }
+    notifications
+}
+
+fn error_status(state: &State) -> Option<&StatusMessage> {
     let receive_field =
         state.receive.link_invalid || state.receive.code_invalid || state.receive.password_invalid;
     let status = if let Some(share) = state.share.as_ref() {
@@ -3369,21 +3375,106 @@ fn with_error_notice(root: El, state: &State, palette: &Palette, width: f32) -> 
             Route::File { .. } => state.file.status.as_ref(),
             _ => None,
         }
+    };
+    status.filter(|status| status.error)
+}
+
+fn collect_upload_notification(state: &State, notifications: &mut Vec<Notification>) {
+    let Some(status) = state.upload.status.as_ref().filter(|status| !status.error) else {
+        return;
+    };
+    notifications.push(Notification {
+        key: format!("upload-status-{}", status.text),
+        kind: NotificationKind::Info,
+        text: status.text.clone(),
+    });
+}
+
+fn collect_file_notifications(state: &State, notifications: &mut Vec<Notification>) {
+    let file = &state.file;
+    if matches!(file.phase, FilePhase::LegacyLocked | FilePhase::LegacyReady) {
+        notifications.push(Notification {
+            key: "legacy-warning".to_string(),
+            kind: NotificationKind::Warning,
+            text: LEGACY_WARNING.to_string(),
+        });
     }
-    .filter(|status| status.error);
-    let Some(status) = status else { return root };
-    let notice = row()
-        .key(format!("error-notice-{}", status.text))
+    let phase_key = match file.phase {
+        FilePhase::LegacyReady => Some("legacy-ready"),
+        FilePhase::Ready { .. } => Some("ready"),
+        FilePhase::Error => Some("error"),
+        _ => None,
+    };
+    let Some(phase_key) = phase_key else { return };
+    let Some(status) = file.status.as_ref().filter(|status| !status.error) else {
+        return;
+    };
+    notifications.push(Notification {
+        key: format!("file-status-{phase_key}-{}", status.text),
+        kind: NotificationKind::Info,
+        text: status.text.clone(),
+    });
+}
+
+fn with_notifications(root: El, state: &State, palette: &Palette, width: f32) -> El {
+    let notifications = notification_items(state);
+    if notifications.is_empty() {
+        return root;
+    }
+    let transition = rune::Transition::offset(16.0, 0.0).combined(rune::Transition::opacity());
+    let mut stack = col()
+        .key("notification-stack")
+        .pin(
+            None,
+            Some(ui::NOTIFICATION_TOP_INSET),
+            Some(ui::NOTIFICATION_RIGHT_INSET),
+            None,
+        )
+        .w((width - 2.0 * ui::NOTIFICATION_RIGHT_INSET).min(ui::NOTIFICATION_MAX_WIDTH))
+        .gap(ui::NOTIFICATION_GAP)
+        .transition(transition.clone());
+    for notification in &notifications {
+        stack = stack.child(notification_toast(
+            notification,
+            palette,
+            transition.clone(),
+        ));
+    }
+    root.child(stack)
+}
+
+fn notification_toast(
+    notification: &Notification,
+    palette: &Palette,
+    transition: rune::Transition,
+) -> El {
+    match notification.kind {
+        NotificationKind::Error => error_notice(notification, palette, transition),
+        NotificationKind::Info => ui::status_box(&notification.text, false, palette)
+            .key(notification.key.clone())
+            .transition(transition),
+        NotificationKind::Warning => ui::warning_box(&notification.text, palette)
+            .key(notification.key.clone())
+            .transition(transition),
+    }
+}
+
+fn error_notice(
+    notification: &Notification,
+    palette: &Palette,
+    transition: rune::Transition,
+) -> El {
+    row()
+        .key(notification.key.clone())
         .role("alert")
-        .pin(None, None, Some(16.0), Some(64.0))
-        .w((width - 32.0).min(360.0))
+        .w_full()
         .padding(16.0)
         .gap(12.0)
         .items_start()
         .radius(8.0)
         .fill(palette.field_fill())
         .box_shadows_slice(&palette.field_shadows(true))
-        .transition(rune::Transition::offset(0.0, 8.0).combined(rune::Transition::opacity()))
+        .transition(transition)
         .child(
             el().w(18.0)
                 .h(18.0)
@@ -3394,7 +3485,7 @@ fn with_error_notice(root: El, state: &State, palette: &Palette, width: f32) -> 
                 .child(text("!").font(Palette::small()).color(palette.danger)),
         )
         .child(
-            text(status.text.clone())
+            text(notification.text.clone())
                 .font(Palette::body())
                 .color(palette.ink)
                 .grow(1.0)
@@ -3421,6 +3512,5 @@ fn with_error_notice(root: El, state: &State, palette: &Palette, width: f32) -> 
                     }
                     tx.animated();
                 }),
-        );
-    root.child(notice)
+        )
 }

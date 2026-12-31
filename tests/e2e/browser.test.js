@@ -1986,6 +1986,44 @@ test('responsive shell aligns navigation, titles, panels and fields including lo
   }
 });
 
+test('desktop notifications appear at the top right instead of the bottom right', async () => {
+  const { context, page } = await newPage({ viewport: { width: 1440, height: 1000 } });
+  try {
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    await clickRole(page, 'button', 'Создать ссылку');
+    await waitForText(page, 'Выберите файлы');
+    await page.waitForFunction(
+      (selector) => {
+        const node = [...document.querySelectorAll(`${selector} [role="alert"]`)].find((item) =>
+          (item.textContent || '').includes('Выберите файлы'),
+        );
+        return node && Math.abs(node.getBoundingClientRect().right - (innerWidth - 16)) <= 1;
+      },
+      A11Y,
+      { timeout: 3000 },
+    );
+    const notice = await page.evaluate((selector) => {
+      const node = [...document.querySelectorAll(`${selector} [role="alert"]`)].find((item) =>
+        (item.textContent || '').includes('Выберите файлы'),
+      );
+      if (!node) return null;
+      const rect = node.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    }, A11Y);
+    assert.ok(notice, 'error notification must be rendered');
+    const viewport = page.viewportSize();
+    assert.ok(Math.abs(notice.y - 64) <= 1, `notification top must be 64px, got ${notice.y}`);
+    assert.ok(
+      Math.abs(notice.x + notice.width - (viewport.width - 16)) <= 1,
+      `notification right edge must be 16px from the viewport, got ${notice.x + notice.width}`,
+    );
+    assert.ok(notice.y + notice.height < viewport.height / 2, 'notification must stay in the top half');
+  } finally {
+    await context.close();
+  }
+});
+
 test('desktop page shows the GitHub corner link in the opencode.ai position', async () => {
   for (const width of [1440, 1920]) {
     const { context, page } = await newPage({ viewport: { width, height: 1000 } });

@@ -43,6 +43,14 @@ fn narrow_header_controls_match_two_line_menu_metrics() {
 }
 
 #[test]
+fn notifications_pin_below_the_top_right_header() {
+    assert_eq!(ui::NOTIFICATION_TOP_INSET, 64.0);
+    assert_eq!(ui::NOTIFICATION_RIGHT_INSET, 16.0);
+    assert_eq!(ui::NOTIFICATION_MAX_WIDTH, 360.0);
+    assert_eq!(ui::NOTIFICATION_GAP, 8.0);
+}
+
+#[test]
 fn responsive_helpers_keep_1728px_frame_and_numbered_nav() {
     assert_eq!(ui::PAGE_MAX_WIDTH, 1728.0);
     assert_eq!(ui::CONTENT_MAX_WIDTH, 560.0);

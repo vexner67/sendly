@@ -29,6 +29,10 @@ pub const MENU_LINE_OFFSET: f32 = 3.5;
 pub const CONTENT_MAX_WIDTH: f32 = 560.0;
 pub const PAGE_MAX_WIDTH: f32 = 1728.0;
 pub const SIDEBAR_NAV_STEP: f32 = 32.0;
+pub const NOTIFICATION_TOP_INSET: f32 = 64.0;
+pub const NOTIFICATION_RIGHT_INSET: f32 = 16.0;
+pub const NOTIFICATION_MAX_WIDTH: f32 = 360.0;
+pub const NOTIFICATION_GAP: f32 = 8.0;
 
 pub fn page_width(window_width: f32) -> f32 {
     window_width.min(PAGE_MAX_WIDTH)

@@ -139,3 +139,93 @@ test('mobile WebKit loads the fast native DOM interface', async () => {
     await browser.close();
   }
 });
+
+test('mobile keeps every notification in a top-right side stack', async () => {
+  const browser = await webkit.launch();
+  const errors = [];
+  try {
+    const context = await browser.newContext({ ...devices['iPhone 13'] });
+    const page = await context.newPage();
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'gpu', { value: undefined, configurable: true });
+      Object.defineProperty(WebAssembly, 'Suspending', { value: undefined, configurable: true });
+      Object.defineProperty(WebAssembly, 'promising', { value: undefined, configurable: true });
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        if (/webgl|webgpu|bitmaprenderer/.test(String(type))) return null;
+        return original.call(this, type, ...args);
+      };
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(origin);
+    await page.getByRole('heading', { name: 'Отправить по ссылке', exact: true }).first().waitFor();
+    await page.waitForFunction(() =>
+      (document.querySelector('[data-sendly-ui]')?.textContent || '').includes('До 10 файлов'),
+    );
+    await page.getByRole('button', { name: 'Создать ссылку', exact: true }).click();
+    await page.locator('.notification-stack .error-notice').waitFor();
+    const errorNotice = await page.evaluate(() => {
+      const stack = document.querySelector('.notification-stack');
+      const notice = stack?.querySelector('.error-notice');
+      if (!stack || !notice) return null;
+      const stackStyle = getComputedStyle(stack);
+      const noticeStyle = getComputedStyle(notice);
+      const stackRect = stack.getBoundingClientRect();
+      const noticeRect = notice.getBoundingClientRect();
+      return {
+        role: notice.getAttribute('role'),
+        text: (notice.textContent || '').trim(),
+        animationName: noticeStyle.animationName,
+        stack: {
+          position: stackStyle.position,
+          top: stackRect.top,
+          right: window.innerWidth - stackRect.right,
+        },
+        noticeTop: noticeRect.top,
+      };
+    });
+    assert.ok(errorNotice);
+    assert.equal(errorNotice.role, 'alert');
+    assert.ok(errorNotice.text.includes('Выберите файлы'));
+    assert.equal(errorNotice.stack.position, 'fixed');
+    assert.ok(Math.abs(errorNotice.stack.top - 64) <= 1);
+    assert.ok(Math.abs(errorNotice.stack.right - 16) <= 1);
+    assert.ok(Math.abs(errorNotice.noticeTop - errorNotice.stack.top) <= 1);
+    assert.equal(errorNotice.animationName, 'notice-enter');
+    await page.locator('.error-notice-close').click();
+    await page.route('**/api/v1/files', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      await route.continue();
+    });
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'note.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('notification'),
+    });
+    await page.getByRole('button', { name: 'Создать ссылку', exact: true }).click();
+    await page.locator('.notification-stack .status-box').waitFor();
+    const statusNotice = await page.evaluate(() => {
+      const stack = document.querySelector('.notification-stack');
+      const notice = stack?.querySelector('.status-box');
+      if (!stack || !notice) return null;
+      const noticeStyle = getComputedStyle(notice);
+      const stackRect = stack.getBoundingClientRect();
+      return {
+        role: notice.getAttribute('role'),
+        text: (notice.textContent || '').trim(),
+        animationName: noticeStyle.animationName,
+        stackTop: stackRect.top,
+      };
+    });
+    assert.ok(statusNotice);
+    assert.equal(statusNotice.role, 'status');
+    assert.ok(statusNotice.text.includes('Отправка') || statusNotice.text.includes('Подготовка'));
+    assert.equal(statusNotice.animationName, 'notice-enter');
+    assert.ok(Math.abs(statusNotice.stackTop - 64) <= 1);
+    assert.deepEqual(errors, []);
+    await context.close();
+  } finally {
+    await browser.close();
+  }
+});

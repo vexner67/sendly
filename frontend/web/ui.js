@@ -49,11 +49,12 @@ let lastTtlOpen = false;
 let lastLanguageOpen = false;
 let lastDialogOpen = false;
 let lastRequiredPassword = null;
-let lastStatusKey = null;
+let lastNotificationKeys = [];
 let lastConfigFailed = false;
 let lastInlineErrorKey = null;
 let limits = { maxFiles: 10, maxTotalSize: 104857600, passwordMaxChars: 32, encryption: 'e2ee_aes_256_gcm_v1' };
 const translationCache = new Map();
+const LEGACY_WARNING = 'Этот файл загружен до перехода на сквозное шифрование. Он расшифровывается сервером.';
 
 function newUpload(files = []) {
   return {
@@ -1450,7 +1451,7 @@ function headingHtml(text) {
 }
 
 function statusBoxHtml(message, warning = false, enter = false) {
-  const className = `status-box${warning ? ' warning' : ''}${enter ? ' motion-fade-enter' : ''}`;
+  const className = `status-box${warning ? ' warning' : ''}${enter ? ' motion-notice-enter' : ''}`;
   return `<div class="${className}" role="status">${esc(t(message))}</div>`;
 }
 
@@ -1571,9 +1572,6 @@ function uploadViewHtml(motion) {
   const byCode = routeIs('upload_code');
   const title = byCode ? 'Отправить по коду' : 'Отправить по ссылке';
   const parts = [headingHtml(title)];
-  if (state.upload.status && !state.upload.status.error) {
-    parts.push(statusBoxHtml(state.upload.status.text, false, motion.status));
-  }
   if (state.config.state === 'failed') {
     parts.push(inlineErrorHtml(state.config.message, motion.configFailed));
     const retryClass = motion.configFailed ? 'btn btn-secondary motion-fade-enter' : 'btn btn-secondary';
@@ -1672,10 +1670,6 @@ function metadataSummaryHtml(metadata, file) {
   </div>`;
 }
 
-function legacyWarningHtml() {
-  return statusBoxHtml('Этот файл загружен до перехода на сквозное шифрование. Он расшифровывается сервером.', true);
-}
-
 function fileViewHtml(motion) {
   const file = state.file;
   const parts = [];
@@ -1700,7 +1694,6 @@ function fileViewHtml(motion) {
   } else if (file.phase === 'legacy_locked' || file.phase === 'legacy_ready') {
     const ready = file.phase === 'legacy_ready';
     parts.push(headingHtml(ready ? 'Файл готов' : 'Получение файла'));
-    parts.push(legacyWarningHtml());
     if (file.metadata) {
       parts.push(`<div class="card">
         ${metadataSummaryHtml(file.metadata, file)}
@@ -1716,9 +1709,6 @@ function fileViewHtml(motion) {
           ? `<button type="button" class="btn btn-primary" data-action="save-legacy" aria-label="${esc(t('Скачать файл'))}" ${file.busy ? 'disabled' : ''}><span>${esc(t('Скачать файл').toUpperCase())}</span></button>`
           : `<button type="button" class="btn btn-primary" data-action="submit-file-password" aria-label="${esc(t('Получить'))}" ${file.busy ? 'disabled' : ''}><span>${esc(t('Получить').toUpperCase())}</span></button>`}
       </div>`);
-    }
-    if (ready && file.status && !file.status.error) {
-      parts.push(statusBoxHtml(file.status.text, false, motion.status));
     }
   } else if (file.phase === 'working') {
     parts.push(headingHtml('Получение файла'));
@@ -1741,14 +1731,8 @@ function fileViewHtml(motion) {
       ${file.files.length > 1 ? `<button type="button" class="btn btn-primary ready-archive" data-action="save-archive" aria-label="${esc(t('Скачать все'))}" ${file.archivePreparing ? 'disabled' : ''}><span>${esc(t('Скачать все').toUpperCase())}</span></button>` : ''}
     </div>`;
     parts.push(`<div class="card">${header}${fileRows}</div>`);
-    if (file.status && !file.status.error) {
-      parts.push(statusBoxHtml(file.status.text, false, motion.status));
-    }
   } else if (file.phase === 'error') {
     parts.push(headingHtml('Не удалось открыть файл'));
-    if (file.status && !file.status.error) {
-      parts.push(statusBoxHtml(file.status.text, false, motion.status));
-    }
     parts.push(`<button type="button" class="btn btn-primary" data-action="retry-file" aria-label="${esc(t('Повторить'))}"><span>${esc(t('Повторить').toUpperCase())}</span></button>`);
   }
   return `<div class="stack">${parts.join('')}</div>`;
@@ -1844,15 +1828,49 @@ function errorNoticeStatus() {
   return null;
 }
 
-function errorNoticeHtml(motion) {
-  const notice = errorNoticeStatus();
-  if (!notice) return '';
-  const noticeClass = motion.notice ? 'error-notice motion-notice-enter' : 'error-notice';
+function notificationItems() {
+  const items = [];
+  const error = errorNoticeStatus();
+  if (error) items.push({ key: `error:${error.text}`, kind: 'error', text: error.text });
+  if (state.share) return items;
+  if (routeIs('upload', 'upload_code')) {
+    if (state.upload.status && !state.upload.status.error) {
+      items.push({ key: `info:${state.upload.status.text}`, kind: 'info', text: state.upload.status.text });
+    }
+    return items;
+  }
+  if (state.route.route === 'file') {
+    const phase = state.file.phase;
+    if (phase === 'legacy_locked' || phase === 'legacy_ready') {
+      items.push({ key: 'warning:legacy', kind: 'warning', text: LEGACY_WARNING });
+    }
+    if (
+      (phase === 'legacy_ready' || phase === 'ready' || phase === 'error') &&
+      state.file.status && !state.file.status.error
+    ) {
+      items.push({ key: `info:${phase}:${state.file.status.text}`, kind: 'info', text: state.file.status.text });
+    }
+  }
+  return items;
+}
+
+function errorNoticeHtml(message, enter = false) {
+  const noticeClass = enter ? 'error-notice motion-notice-enter' : 'error-notice';
   return `<div class="${noticeClass}" role="alert">
     <span class="error-notice-icon" aria-hidden="true">!</span>
-    <span class="error-notice-text">${esc(t(notice.text))}</span>
+    <span class="error-notice-text">${esc(t(message))}</span>
     <button type="button" class="error-notice-close" data-action="dismiss-error" aria-label="${esc(t('Закрыть ошибку'))}"><span aria-hidden="true">×</span></button>
   </div>`;
+}
+
+function notificationStackHtml(motion) {
+  const items = notificationItems();
+  if (!items.length) return '';
+  const entering = motion.notificationEnter || new Set();
+  const notices = items.map((item) => item.kind === 'error'
+    ? errorNoticeHtml(item.text, entering.has(item.key))
+    : statusBoxHtml(item.text, item.kind === 'warning', entering.has(item.key)));
+  return `<div class="notification-stack">${notices.join('')}</div>`;
 }
 
 function deleteDialogHtml(motion) {
@@ -1896,7 +1914,7 @@ function viewHtml(motion) {
   const shell = desktop
     ? `<div class="desktop-page">${sidebarHtml()}<main class="desktop-content"><div class="content-inner"><div class="${screenClass}">${content}</div></div></main><div class="desktop-spacer"></div></div>`
     : `<div class="mobile-shell">${mobileHeaderHtml()}<main class="mobile-content"><div class="${screenClass}">${content}</div></main></div>`;
-  return `${shell}${languageHtml(motion)}${deleteDialogHtml(motion)}${errorNoticeHtml(motion)}`;
+  return `${shell}${languageHtml(motion)}${deleteDialogHtml(motion)}${notificationStackHtml(motion)}`;
 }
 
 function captureFocus() {
@@ -1951,23 +1969,6 @@ function currentNoticeKey() {
   return notice ? notice.text : null;
 }
 
-function currentVisibleStatusKey() {
-  if (state.deleted || state.share) return null;
-  if (routeIs('upload', 'upload_code')) {
-    if (!state.upload.status || state.upload.status.error) return null;
-    return `upload:${state.upload.status.text}`;
-  }
-  if (state.route.route === 'file') {
-    const status = state.file.status;
-    if (!status || status.error) return null;
-    const phase = state.file.phase;
-    if (phase === 'legacy_ready' || phase === 'ready' || phase === 'error') {
-      return `file:${phase}:${status.text}`;
-    }
-  }
-  return null;
-}
-
 function currentInlineErrorKey() {
   if (state.deleted || state.share) return null;
   if (routeIs('upload', 'upload_code')) {
@@ -1989,8 +1990,9 @@ function nextMotion() {
   const screenKey = currentScreenKey();
   const filesKey = currentFilesKey();
   const noticeKey = currentNoticeKey();
+  const notificationKeys = notificationItems().map((item) => item.key);
+  const enteringNotifications = notificationKeys.filter((key) => !lastNotificationKeys.includes(key));
   const requiredNow = state.requiredPassword;
-  const statusNow = currentVisibleStatusKey();
   const inlineErrorNow = currentInlineErrorKey();
   const configFailedNow =
     !state.deleted &&
@@ -2008,7 +2010,7 @@ function nextMotion() {
     language: languageOpen && !lastLanguageOpen,
     dialog: dialogOpen && !lastDialogOpen,
     required: requiredNow !== null && lastRequiredPassword === null,
-    status: statusNow !== null && lastStatusKey === null,
+    notificationEnter: new Set(enteringNotifications),
     configFailed: configFailedNow && !lastConfigFailed,
     inlineError: inlineErrorNow !== null && lastInlineErrorKey === null,
   };
@@ -2019,7 +2021,7 @@ function nextMotion() {
   lastLanguageOpen = languageOpen;
   lastDialogOpen = dialogOpen;
   lastRequiredPassword = requiredNow;
-  lastStatusKey = statusNow;
+  lastNotificationKeys = notificationKeys;
   lastConfigFailed = configFailedNow;
   lastInlineErrorKey = inlineErrorNow;
   return motion;
@@ -2061,7 +2063,7 @@ function collectExitCandidates(motion) {
   add('configRetry', '.btn[data-action="retry-config"]', 'exit-fade', { skipOnScreenChange: true });
   if (!motion.screen) {
     for (const node of uiRoot.querySelectorAll('.status-box')) {
-      add('status', '.status-box', 'exit-fade', { node });
+      add('status', '.status-box', 'exit-notice', { node });
     }
   }
   return exits;
