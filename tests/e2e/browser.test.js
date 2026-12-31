@@ -492,6 +492,40 @@ async function uploadLayoutBoxes(page) {
     };
   });
 }
+async function computedStyle(locator, properties) {
+  return locator.evaluate((node, properties) => {
+    const style = getComputedStyle(node);
+    return Object.fromEntries(properties.map((property) => [property, style[property]]));
+  }, properties);
+}
+async function pressScale(locator) {
+  return locator.evaluate((node) => {
+    const transform = getComputedStyle(node).transform;
+    if (transform === 'none') return 1;
+    const match = transform.match(/matrix\(([^)]+)\)/);
+    return match ? Number.parseFloat(match[1].split(',')[0]) : Number.NaN;
+  });
+}
+async function motionFrames(page, selector) {
+  return page.evaluate((selector) => {
+    const node = document.querySelector(`[data-sendly-ui] ${selector}`);
+    const animation = node?.getAnimations?.()[0];
+    return animation ? animation.effect.getKeyframes() : [];
+  }, selector);
+}
+function assertOpacityFade(frames, label, { allowTransform = false } = {}) {
+  assert.ok(frames.length >= 2, `${label} must expose keyframes`);
+  const first = frames[0];
+  const last = frames[frames.length - 1];
+  assert.equal(Number(first.opacity), 0, `${label} must start transparent`);
+  assert.equal(Number(last.opacity), 1, `${label} must end opaque`);
+  if (!allowTransform) {
+    assert.ok(
+      frames.every((frame) => !frame.transform || frame.transform === 'none'),
+      `${label} must fade opacity only`,
+    );
+  }
+}
 
 before(async () => {
   await mkdir(resolve('work'), { recursive: true });
@@ -2347,6 +2381,7 @@ test('screen and selected-files transitions animate once without replay while ty
     assert.match(screen.animationName, /screen-enter/);
     const screenMs = parseFloat(screen.animationDuration) * 1000;
     assert.ok(screenMs >= 120 && screenMs <= 180, `screen fade ${screenMs}ms must be 120-180ms`);
+    assertOpacityFade(await motionFrames(page, '.screen'), 'screen');
     await waitForMotion(page, '.screen');
     await fillField(page, 'Пароль (обязательно)', 'motion-pass');
     const afterTyping = await motionInfo(page, '.screen');
@@ -2365,6 +2400,12 @@ test('screen and selected-files transitions animate once without replay while ty
     assert.match(panel.animationName, /panel-enter/);
     const panelMs = parseFloat(panel.animationDuration) * 1000;
     assert.ok(panelMs >= 120 && panelMs <= 180, `panel enter ${panelMs}ms must be 120-180ms`);
+    const panelFrames = await motionFrames(page, '.selected-files-panel');
+    assertOpacityFade(panelFrames, 'selected files panel', { allowTransform: true });
+    assert.ok(
+      panelFrames[0].transform?.includes('translateX(12px)'),
+      `panel enter must start 12px right, got ${panelFrames[0].transform}`,
+    );
     await waitForMotion(page, '.selected-files-panel');
     await fillField(page, 'Пароль (обязательно)', 'motion-pass-2');
     const afterPanelTyping = await motionInfo(page, '.selected-files-panel');
@@ -2406,8 +2447,10 @@ test('error notices, menus and delete dialog animate only when newly shown', asy
     await clickRole(page, 'combobox', 'Срок хранения');
     await waitForRole(page, 'option', '1 час');
     let ttl = await motionInfo(page, '.ttl-menu');
-    assert.ok(ttl && ttl.className.includes('motion-menu-enter'), 'opening the expiry menu animates it');
-    assert.match(ttl.animationName, /menu-enter/);
+    assert.ok(ttl && ttl.className.includes('motion-fade-enter'), 'opening the expiry menu fades it in');
+    assert.match(ttl.animationName, /fade-enter/);
+    assert.ok(Math.abs(parseFloat(ttl.animationDuration) - 0.18) < 0.001);
+    assertOpacityFade(await motionFrames(page, '.ttl-menu'), 'expiry menu');
     const initialHighlight = await page.evaluate(
       () => document.querySelector('.ttl-menu .menu-option.highlighted')?.textContent || '',
     );
@@ -2420,7 +2463,7 @@ test('error notices, menus and delete dialog animate only when newly shown', asy
     );
     ttl = await motionInfo(page, '.ttl-menu');
     assert.ok(
-      ttl && !ttl.className.includes('motion-menu-enter'),
+      ttl && !ttl.className.includes('motion-fade-enter'),
       'changing expiry highlight must not replay the open animation',
     );
     assert.equal(ttl.animationName, 'none');
@@ -2431,10 +2474,11 @@ test('error notices, menus and delete dialog animate only when newly shown', asy
     await waitForRole(page, 'option', 'English');
     const language = await motionInfo(page, '.language-menu');
     assert.ok(
-      language && language.className.includes('motion-menu-enter'),
-      'opening the language menu animates it',
+      language && language.className.includes('motion-fade-enter'),
+      'opening the language menu fades it in',
     );
-    assert.match(language.animationName, /menu-enter/);
+    assert.match(language.animationName, /fade-enter/);
+    assertOpacityFade(await motionFrames(page, '.language-menu'), 'language menu');
     await page.keyboard.press('Escape');
     await waitForNoRole(page, 'option', 'English');
 
@@ -2447,6 +2491,12 @@ test('error notices, menus and delete dialog animate only when newly shown', asy
     assert.match(notice.animationName, /notice-enter/);
     const noticeMs = parseFloat(notice.animationDuration) * 1000;
     assert.ok(noticeMs >= 120 && noticeMs <= 180, `notice enter ${noticeMs}ms must be 120-180ms`);
+    const noticeFrames = await motionFrames(page, '.error-notice');
+    assertOpacityFade(noticeFrames, 'error notice', { allowTransform: true });
+    assert.ok(
+      noticeFrames[0].transform?.includes('translateY(8px)'),
+      `notice must start 8px below, got ${noticeFrames[0].transform}`,
+    );
     await waitForMotion(page, '.error-notice');
     await clickRole(page, 'button', 'Language');
     await waitForRole(page, 'option', 'English');
@@ -2465,7 +2515,7 @@ test('error notices, menus and delete dialog animate only when newly shown', asy
   }
 });
 
-test('delete confirmation animates each time it opens', async () => {
+test('delete confirmation fades as one overlay each time it opens', async () => {
   const { context, page } = await newPage({ viewport: { width: 1280, height: 1100 } });
   try {
     await page.goto(origin);
@@ -2477,22 +2527,23 @@ test('delete confirmation animates each time it opens', async () => {
     await clickRole(page, 'button', 'Удалить');
     await waitForRole(page, 'dialog', 'Удалить передачу?');
     const dialog = await motionInfo(page, '.dialog');
-    assert.ok(dialog && dialog.className.includes('motion-dialog-enter'), 'dialog must scale/fade in');
-    assert.match(dialog.animationName, /dialog-enter/);
+    assert.equal(dialog.animationName, 'none', 'dialog itself must not run a separate animation');
     const overlay = await motionInfo(page, '.dialog-overlay');
     assert.ok(
-      overlay && overlay.className.includes('motion-dialog-overlay-enter'),
+      overlay && overlay.className.includes('motion-fade-enter'),
       'dialog overlay must fade in',
     );
-    assert.match(overlay.animationName, /dialog-overlay-enter/);
+    assert.match(overlay.animationName, /fade-enter/);
+    assert.ok(Math.abs(parseFloat(overlay.animationDuration) - 0.18) < 0.001);
+    assertOpacityFade(await motionFrames(page, '.dialog-overlay'), 'dialog overlay');
     await page.keyboard.press('Escape');
     await waitForNoRole(page, 'dialog', 'Удалить передачу?');
     await clickRole(page, 'button', 'Удалить');
     await waitForRole(page, 'dialog', 'Удалить передачу?');
-    const reopened = await motionInfo(page, '.dialog');
+    const reopened = await motionInfo(page, '.dialog-overlay');
     assert.ok(
-      reopened.className.includes('motion-dialog-enter'),
-      'reopening the delete dialog must animate it again',
+      reopened.className.includes('motion-fade-enter'),
+      'reopening the delete dialog must fade it in again',
     );
   } finally {
     await context.close();
@@ -2521,6 +2572,541 @@ test('reduced motion disables enter animations and control transitions', async (
     assert.ok(
       button.transitionDuration.split(',').every((value) => parseFloat(value) === 0),
       `reduced motion must zero control transitions (${button.transitionDuration})`,
+    );
+  } finally {
+    await context.close();
+  }
+});
+
+test('desktop shell keeps a fixed sidebar, legacy language coordinates and card spacing', async () => {
+  const { context, page } = await newPage({ viewport: { width: 1440, height: 380 } });
+  try {
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForFunction(() => window.scrollY > 0);
+    const shell = await page.evaluate(() => {
+      const sidebar = document.querySelector('[data-sendly-ui] .desktop-sidebar');
+      const trigger = document.querySelector('[data-sendly-ui] .language-trigger');
+      const sidebarRect = sidebar.getBoundingClientRect();
+      const triggerRect = trigger.getBoundingClientRect();
+      return {
+        scrollY: window.scrollY,
+        innerWidth: window.innerWidth,
+        innerHeight: window.innerHeight,
+        sidebarPosition: getComputedStyle(sidebar).position,
+        sidebarTop: sidebarRect.top,
+        sidebarHeight: sidebarRect.height,
+        triggerRight: triggerRect.right,
+        triggerBottom: triggerRect.bottom,
+      };
+    });
+    assert.ok(shell.scrollY > 0);
+    assert.equal(shell.sidebarPosition, 'sticky');
+    assert.ok(Math.abs(shell.sidebarTop) <= 1, `sidebar must stay at viewport top, got ${shell.sidebarTop}`);
+    assert.ok(
+      Math.abs(shell.sidebarHeight - shell.innerHeight) <= 1,
+      `sidebar must be viewport height, got ${shell.sidebarHeight}`,
+    );
+    assert.ok(
+      Math.abs(shell.triggerRight - (shell.innerWidth - 24)) <= 1,
+      `language trigger right ${shell.triggerRight} must be 24px from edge`,
+    );
+    assert.ok(
+      Math.abs(shell.triggerBottom - (shell.innerHeight - 20)) <= 1,
+      `language trigger bottom ${shell.triggerBottom} must be 20px from edge`,
+    );
+    await clickRole(page, 'button', 'Language');
+    await waitForRole(page, 'option', 'English');
+    const menu = await page.evaluate(() => {
+      const trigger = document.querySelector('[data-sendly-ui] .language-trigger').getBoundingClientRect();
+      const list = document.querySelector('[data-sendly-ui] .language-menu').getBoundingClientRect();
+      return { right: list.right, bottom: list.bottom, width: list.width, triggerTop: trigger.top };
+    });
+    assert.ok(
+      Math.abs(menu.right - (shell.innerWidth - 24)) <= 1.5,
+      `language menu right ${menu.right} must align with trigger right`,
+    );
+    assert.ok(
+      Math.abs(menu.bottom - (menu.triggerTop - 6)) <= 1.5,
+      `language menu bottom ${menu.bottom} must sit 6px above trigger`,
+    );
+    assert.ok(Math.abs(menu.width - 160) <= 1, `language menu width ${menu.width} must be 160px`);
+    await page.keyboard.press('Escape');
+    await page.goto(`${origin}/unknown`);
+    await waitForRole(page, 'heading', 'Страница не найдена');
+    const notFoundGap = await page.evaluate(
+      () => getComputedStyle(document.querySelector('[data-sendly-ui] .card')).rowGap,
+    );
+    assert.equal(notFoundGap, '12px', 'plain cards must keep the 12px Rune card gap');
+  } finally {
+    await context.close();
+  }
+});
+
+test('desktop disabled controls keep normal appearance and default cursor', async () => {
+  const { context, page } = await newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await page.route('**/api/v1/config', (route) =>
+      route.fulfill({ status: 503, json: { error: 'busy' } }),
+    );
+    await page.goto(origin);
+    await waitForText(page, 'Сервис занят');
+    for (const name of ['Создать ссылку', 'Выберите файлы или перетащите их сюда']) {
+      const control = page.getByRole('button', { name, exact: true }).first();
+      assert.equal(await control.isDisabled(), true);
+      const style = await computedStyle(control, ['opacity', 'cursor']);
+      assert.equal(style.opacity, '1', `${name} must not be dimmed when disabled`);
+      assert.equal(style.cursor, 'default', `${name} must show the default disabled cursor`);
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test('desktop legacy cards, metadata and password errors keep Rune spacing', async () => {
+  const { context, page } = await newPage({ viewport: { width: 1440, height: 1000 } });
+  try {
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    await fillField(page, 'Пароль (необязательно)', 'x'.repeat(33));
+    await waitForText(page, 'Пароль должен содержать до 32 символов');
+    const passwordError = await page.evaluate(() => {
+      const error = [...document.querySelectorAll('[data-sendly-ui] .inline-error')].find((node) =>
+        (node.textContent || '').includes('Пароль должен содержать'),
+      );
+      if (!error) return null;
+      return {
+        parentClass: error.parentElement.className,
+        previousClass: error.previousElementSibling?.className || '',
+      };
+    });
+    assert.ok(passwordError, 'over-long password error must render');
+    assert.ok(
+      passwordError.parentClass.includes('form-body'),
+      `password error must live in the form body, got ${passwordError.parentClass}`,
+    );
+    assert.ok(
+      passwordError.previousClass.includes('upload-row'),
+      `password error must follow the expiry/password row, got ${passwordError.previousClass}`,
+    );
+
+    const id = 'abcdefghijklmnopqrstuvwxyz123456';
+    await page.route(`**/api/v1/files/${id}`, (route) =>
+      route.fulfill({
+        json: {
+          id,
+          name: 'old.txt',
+          size: 3,
+          created_at: new Date().toISOString(),
+          expires_at: new Date(Date.now() + 3600000).toISOString(),
+          password_protected: true,
+          encryption: 'server_side_aes_256_gcm',
+        },
+      }),
+    );
+    await page.goto(`${origin}/f/${id}`);
+    await waitForRole(page, 'heading', 'Получение файла');
+    await waitForText(page, 'Этот файл загружен');
+    const spacing = await page.evaluate(() => {
+      const card = document.querySelector('[data-sendly-ui] .card');
+      const metadata = document.querySelector('[data-sendly-ui] .metadata-summary');
+      return {
+        cardGap: card ? getComputedStyle(card).rowGap : null,
+        metadataGap: metadata ? getComputedStyle(metadata).rowGap : null,
+      };
+    });
+    assert.equal(spacing.cardGap, '12px', 'legacy file card must use the 12px Rune card gap');
+    assert.equal(spacing.metadataGap, '4px', 'legacy metadata summary must use a 4px gap');
+  } finally {
+    await context.close();
+  }
+});
+
+test('required password bubble floats above its input without shifting layout', async () => {
+  const { context, page } = await newPage({ viewport: { width: 1440, height: 1000 } });
+  try {
+    await page.goto(`${origin}/#send-code`);
+    await waitForRole(page, 'heading', 'Отправить по коду');
+    await waitForUploadReady(page);
+    const card = page.locator('[data-sendly-ui] .primary-form').first();
+    const heightBefore = (await locatorBox(card)).height;
+    await clickRole(page, 'button', 'Создать код');
+    await waitForText(page, 'Заполните это поле');
+    const info = await page.evaluate(() => {
+      const input = document.querySelector('[data-sendly-ui] [data-field="upload-password"]');
+      const alert = document.querySelector('[data-sendly-ui] .required-alert');
+      const panel = document.querySelector('[data-sendly-ui] .primary-form');
+      if (!input || !alert || !panel) return null;
+      const inputRect = input.getBoundingClientRect();
+      const alertRect = alert.getBoundingClientRect();
+      const style = getComputedStyle(alert);
+      const animation = alert.getAnimations()[0];
+      return {
+        gapAbove: inputRect.top - alertRect.bottom,
+        centerDelta: Math.abs(inputRect.left + inputRect.width / 2 - (alertRect.left + alertRect.width / 2)),
+        cardHeight: panel.getBoundingClientRect().height,
+        alertClass: alert.className,
+        animationName: style.animationName,
+        animationDuration: style.animationDuration,
+        frames: animation ? animation.effect.getKeyframes() : [],
+        activeLabel: document.activeElement?.getAttribute('aria-label') || '',
+      };
+    });
+    assert.ok(info, 'required alert must render');
+    assert.ok(Math.abs(info.gapAbove - 8) <= 1.5, `bubble must sit 8px above input, got ${info.gapAbove}`);
+    assert.ok(info.centerDelta <= 1.5, `bubble must center on input, got delta ${info.centerDelta}`);
+    assert.ok(Math.abs(info.cardHeight - heightBefore) <= 0.5, 'bubble must not shift layout');
+    assert.equal(info.activeLabel, 'Пароль (обязательно)');
+    assert.ok(info.alertClass.includes('motion-fade-enter'));
+    assert.match(info.animationName, /fade-enter/);
+    assert.ok(Math.abs(parseFloat(info.animationDuration) - 0.18) < 0.001);
+    assertOpacityFade(info.frames, 'required alert');
+    await fillField(page, 'Пароль (обязательно)', 'secret');
+    await waitForTextGone(page, 'Заполните это поле');
+    const heightAfter = (await locatorBox(card)).height;
+    assert.ok(Math.abs(heightAfter - heightBefore) <= 0.5, 'clearing bubble must not shift layout');
+  } finally {
+    await context.close();
+  }
+});
+
+test('upload progress status fades once while status text updates stay stable', async () => {
+  const { context, page } = await newPage({ viewport: { width: 1440, height: 1000 } });
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  try {
+    await page.route('**/api/v1/files', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      await gate;
+      return route.continue();
+    });
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    await chooseFiles(page, [fileEntry('status.txt', Buffer.from('status'))]);
+    await waitForText(page, 'status.txt');
+    const first = await page.evaluate(() => {
+      document.querySelector('[data-sendly-ui] [data-action="submit-upload"]')?.click();
+      const status = document.querySelector('[data-sendly-ui] .status-box');
+      if (!status) return null;
+      const style = getComputedStyle(status);
+      const animation = status.getAnimations()[0];
+      return {
+        text: status.textContent,
+        className: status.className,
+        animationName: style.animationName,
+        frames: animation ? animation.effect.getKeyframes() : [],
+      };
+    });
+    assert.ok(first, 'upload status must render immediately');
+    assert.ok(first.text.includes('Подготовка'), `expected preparation status, got ${first.text}`);
+    assert.ok(first.className.includes('motion-fade-enter'), 'upload status must fade in');
+    assert.match(first.animationName, /fade-enter/);
+    assertOpacityFade(first.frames, 'upload status');
+    await waitForText(page, 'Отправка…');
+    const updated = await motionInfo(page, '.status-box');
+    assert.ok(updated, 'upload status must remain visible while sending');
+    assert.equal(updated.className.includes('motion-fade-enter'), false, 'status update must not replay fade');
+    assert.equal(updated.animationName, 'none');
+    release();
+    await readShareLink(page);
+  } finally {
+    release();
+    await context.close();
+  }
+});
+
+test('desktop navigation, inputs and buttons keep Rune highlights and focus rings', async () => {
+  const { context, page } = await newPage({ viewport: { width: 1440, height: 1000 } });
+  try {
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    const navUpload = page.getByRole('button', { name: 'Отправить по ссылке', exact: true }).first();
+    const navCode = page.getByRole('button', { name: 'Отправить по коду', exact: true }).first();
+    const navColors = async (locator) =>
+      locator.evaluate((node) => ({
+        label: getComputedStyle(node.querySelector('.nav-label')).color,
+        index: getComputedStyle(node.querySelector('.nav-index')).color,
+      }));
+    const activeNav = await navColors(navUpload);
+    assert.equal(activeNav.label, 'rgb(22, 22, 22)');
+    assert.equal(activeNav.index, 'rgb(22, 22, 22)');
+    const inactiveNav = await navColors(navCode);
+    assert.equal(inactiveNav.label, 'rgb(92, 92, 92)', 'inactive nav label must stay muted');
+    assert.equal(inactiveNav.index, 'rgb(136, 136, 136)', 'inactive nav index must use faint');
+    const codeBox = await locatorBox(navCode);
+    await page.mouse.move(codeBox.x + codeBox.width / 2, codeBox.y + codeBox.height / 2);
+    await page.waitForTimeout(220);
+    const hoveredNav = await navColors(navCode);
+    assert.equal(hoveredNav.label, 'rgb(22, 22, 22)');
+    assert.equal(hoveredNav.index, 'rgb(22, 22, 22)');
+    await page.mouse.down();
+    await page.waitForTimeout(180);
+    assert.ok(
+      Math.abs((await pressScale(navCode)) - 0.985) < 0.002,
+      'navigation must press-scale to 0.985',
+    );
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.keyboard.press('Tab');
+    const navFocus = await page.evaluate(() => {
+      const active = document.activeElement;
+      const style = getComputedStyle(active);
+      return {
+        label: active.getAttribute('aria-label') || '',
+        width: style.outlineWidth,
+        style: style.outlineStyle,
+        color: style.outlineColor,
+        offset: style.outlineOffset,
+      };
+    });
+    assert.equal(navFocus.label, 'Отправить по ссылке');
+    assert.equal(navFocus.width, '2px');
+    assert.equal(navFocus.style, 'solid');
+    assert.equal(navFocus.color, 'rgb(59, 92, 246)');
+    assert.equal(navFocus.offset, '2px');
+
+    const password = page.getByRole('textbox', { name: 'Пароль (необязательно)', exact: true }).first();
+    const passwordBox = await locatorBox(password);
+    await page.mouse.move(passwordBox.x + passwordBox.width / 2, passwordBox.y + passwordBox.height / 2);
+    await page.waitForTimeout(220);
+    assert.equal(
+      (await computedStyle(password, ['backgroundColor'])).backgroundColor,
+      'rgb(245, 245, 245)',
+      'input hover must use input-hover fill',
+    );
+    await page.mouse.click(passwordBox.x + passwordBox.width / 2, passwordBox.y + passwordBox.height / 2);
+    await page.waitForTimeout(220);
+    const inputFocus = await computedStyle(password, ['backgroundColor', 'outlineStyle', 'boxShadow']);
+    assert.equal(inputFocus.backgroundColor, 'rgb(255, 255, 255)');
+    assert.equal(inputFocus.outlineStyle, 'none', 'text input must not show the browser outline');
+    assert.ok(
+      inputFocus.boxShadow.includes('rgb(59, 92, 246) 0px 0px 0px 1px inset'),
+      `text input focus must use an inset 1px accent ring, got ${inputFocus.boxShadow}`,
+    );
+
+    await page.goto(`${origin}/#receive`);
+    await waitForRole(page, 'heading', 'Получить по ссылке');
+    const linkField = page.getByRole('textbox', { name: 'Ссылка на файлы', exact: true }).first();
+    await fillField(page, 'Ссылка на файлы', 'not-a-link');
+    await clickRole(page, 'button', 'Продолжить');
+    await waitForText(page, 'Вставьте полную ссылку');
+    const linkBox = await locatorBox(linkField);
+    await page.mouse.move(linkBox.x + linkBox.width / 2, linkBox.y + linkBox.height / 2);
+    await page.waitForTimeout(220);
+    const invalidFocus = await computedStyle(linkField, [
+      'borderColor',
+      'backgroundColor',
+      'outlineStyle',
+      'boxShadow',
+    ]);
+    assert.equal(invalidFocus.borderColor, 'rgb(242, 187, 183)');
+    assert.equal(invalidFocus.backgroundColor, 'rgb(255, 255, 255)', 'invalid input must not hover-dim');
+    assert.equal(invalidFocus.outlineStyle, 'none');
+    assert.ok(
+      invalidFocus.boxShadow.includes('rgb(184, 45, 53) 0px 0px 0px 1px inset'),
+      `invalid focus ring must be inset danger, got ${invalidFocus.boxShadow}`,
+    );
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.waitForTimeout(50);
+    const invalidBlurred = await computedStyle(linkField, ['boxShadow']);
+    assert.equal(
+      invalidBlurred.boxShadow.includes('rgb(184, 45, 53)'),
+      false,
+      'blurred invalid input must not keep the focus ring',
+    );
+
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    await page.evaluate(() => document.activeElement?.blur());
+    for (let step = 0; step < 6; step++) await page.keyboard.press('Tab');
+    const comboboxFocus = await page.evaluate(() => {
+      const active = document.activeElement;
+      const style = getComputedStyle(active);
+      return {
+        label: active.getAttribute('aria-label') || '',
+        width: style.outlineWidth,
+        style: style.outlineStyle,
+        color: style.outlineColor,
+        offset: style.outlineOffset,
+        shadow: style.boxShadow,
+      };
+    });
+    assert.equal(comboboxFocus.label, 'Срок хранения');
+    assert.equal(comboboxFocus.width, '2px');
+    assert.equal(comboboxFocus.style, 'solid');
+    assert.equal(comboboxFocus.color, 'rgb(59, 92, 246)');
+    assert.equal(comboboxFocus.offset, '2px');
+    assert.equal(
+      comboboxFocus.shadow.includes('rgb(59, 92, 246)'),
+      false,
+      'combobox focus ring must be an outer ring, not an inset shadow',
+    );
+    await page.keyboard.press('Tab');
+    const inputTab = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+    assert.equal(inputTab, 'Пароль (необязательно)');
+    await page.keyboard.press('Tab');
+    const toggleFocus = await page.evaluate(() => {
+      const active = document.activeElement;
+      const style = getComputedStyle(active);
+      return {
+        label: active.getAttribute('aria-label') || '',
+        width: style.outlineWidth,
+        offset: style.outlineOffset,
+        color: style.outlineColor,
+      };
+    });
+    assert.equal(toggleFocus.label, 'Показать пароль');
+    assert.equal(toggleFocus.width, '2px');
+    assert.equal(toggleFocus.offset, '1px');
+    assert.equal(toggleFocus.color, 'rgb(59, 92, 246)');
+  } finally {
+    await context.close();
+  }
+});
+
+test('desktop button, picker, file remove, share and dialog states match Rune', async () => {
+  const { context, page } = await newPage({ viewport: { width: 1440, height: 1100 } });
+  try {
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    const submit = page.getByRole('button', { name: 'Создать ссылку', exact: true }).first();
+    const submitBase = await computedStyle(submit, ['backgroundColor', 'transitionDuration']);
+    assert.equal(submitBase.backgroundColor, 'rgb(22, 22, 22)');
+    assert.ok(
+      submitBase.transitionDuration.split(',').some((value) => Math.abs(parseFloat(value) - 0.16) < 0.001),
+      `button release timing must include 0.16s (${submitBase.transitionDuration})`,
+    );
+    const submitBox = await locatorBox(submit);
+    await page.mouse.move(submitBox.x + submitBox.width / 2, submitBox.y + submitBox.height / 2);
+    await page.waitForTimeout(220);
+    const submitHover = await computedStyle(submit, ['backgroundColor', 'borderColor']);
+    assert.equal(submitHover.backgroundColor, 'rgb(58, 58, 58)');
+    assert.equal(submitHover.borderColor, 'rgb(58, 58, 58)');
+    await page.mouse.down();
+    await page.waitForTimeout(180);
+    const submitPress = await computedStyle(submit, ['backgroundColor', 'transitionDuration']);
+    assert.equal(submitPress.backgroundColor, 'rgb(92, 92, 92)');
+    assert.ok(
+      submitPress.transitionDuration.split(',').some((value) => Math.abs(parseFloat(value) - 0.12) < 0.001),
+      `button press timing must include 0.12s (${submitPress.transitionDuration})`,
+    );
+    assert.ok(Math.abs((await pressScale(submit)) - 0.985) < 0.002);
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+    await page.waitForTimeout(220);
+
+    const picker = page
+      .getByRole('button', { name: 'Выберите файлы или перетащите их сюда', exact: true })
+      .first();
+    assert.equal((await computedStyle(picker, ['backgroundColor'])).backgroundColor, 'rgb(255, 255, 255)');
+    const pickerBox = await locatorBox(picker);
+    await page.mouse.move(pickerBox.x + pickerBox.width / 2, pickerBox.y + pickerBox.height / 2);
+    await page.waitForTimeout(220);
+    const pickerHover = await computedStyle(picker, ['backgroundColor', 'borderColor']);
+    assert.equal(pickerHover.backgroundColor, 'rgb(245, 245, 245)');
+    assert.equal(pickerHover.borderColor, 'rgb(210, 210, 210)');
+    await page.mouse.down();
+    await page.waitForTimeout(180);
+    const pickerPress = await computedStyle(picker, ['backgroundColor']);
+    assert.equal(pickerPress.backgroundColor, 'rgb(238, 238, 238)');
+    assert.ok(Math.abs((await pressScale(picker)) - 0.985) < 0.002);
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+
+    await chooseFiles(page, [fileEntry('hover.txt', Buffer.from('hover'))]);
+    await waitForText(page, 'hover.txt');
+    await waitForMotion(page, '.selected-files-panel');
+    const remove = page.getByRole('button', { name: 'Убрать hover.txt', exact: true }).first();
+    const removeBox = await locatorBox(remove);
+    await page.mouse.move(removeBox.x + removeBox.width / 2, removeBox.y + removeBox.height / 2);
+    await page.waitForTimeout(220);
+    const removeHover = await computedStyle(remove, ['backgroundColor', 'borderColor']);
+    assert.equal(removeHover.backgroundColor, 'rgb(255, 255, 255)', 'file remove hover must keep surface fill');
+    assert.equal(removeHover.borderColor, 'rgb(210, 210, 210)');
+    await page.mouse.down();
+    await page.waitForTimeout(180);
+    assert.equal(
+      (await computedStyle(remove, ['backgroundColor'])).backgroundColor,
+      'rgb(238, 238, 238)',
+    );
+    assert.ok(Math.abs((await pressScale(remove)) - 0.985) < 0.002);
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+
+    await submitUpload(page);
+    await readShareLink(page);
+    const copy = page.getByRole('button', { name: 'Скопировать ссылку', exact: true }).first();
+    assert.equal((await computedStyle(copy, ['backgroundColor'])).backgroundColor, 'rgb(255, 255, 255)');
+    const icon = copy.locator('.share-icon');
+    assert.equal((await computedStyle(icon, ['color'])).color, 'rgb(92, 92, 92)');
+    const copyBox = await locatorBox(copy);
+    await page.mouse.move(copyBox.x + copyBox.width / 2, copyBox.y + copyBox.height / 2);
+    await page.waitForTimeout(220);
+    assert.equal((await computedStyle(copy, ['backgroundColor'])).backgroundColor, 'rgb(245, 245, 245)');
+    assert.equal((await computedStyle(icon, ['color'])).color, 'rgb(22, 22, 22)');
+    await page.mouse.down();
+    await page.waitForTimeout(180);
+    assert.ok(Math.abs((await pressScale(copy)) - 0.985) < 0.002);
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+    await page.waitForTimeout(220);
+
+    const deleteTrigger = page.getByRole('button', { name: 'Удалить', exact: true }).first();
+    const deleteBox = await locatorBox(deleteTrigger);
+    await page.mouse.move(deleteBox.x + deleteBox.width / 2, deleteBox.y + deleteBox.height / 2);
+    await page.waitForTimeout(220);
+    const deleteHover = await computedStyle(deleteTrigger, ['backgroundColor', 'borderColor', 'color']);
+    assert.equal(deleteHover.backgroundColor, 'rgb(252, 236, 235)');
+    assert.equal(deleteHover.borderColor, 'rgb(242, 187, 183)');
+    assert.equal(deleteHover.color, 'rgb(184, 45, 53)');
+    await page.mouse.down();
+    await page.waitForTimeout(180);
+    assert.equal(
+      (await computedStyle(deleteTrigger, ['backgroundColor'])).backgroundColor,
+      'rgb(252, 236, 235)',
+    );
+    assert.ok(Math.abs((await pressScale(deleteTrigger)) - 0.985) < 0.002);
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+    await page.waitForTimeout(220);
+
+    await clickRole(page, 'button', 'Удалить');
+    await waitForRole(page, 'dialog', 'Удалить передачу?');
+    const dialogInfo = await page.evaluate(() => {
+      const overlay = document.querySelector('[data-sendly-ui] .dialog-overlay');
+      const dialog = document.querySelector('[data-sendly-ui] .dialog');
+      const body = dialog.querySelector('.body-text');
+      const overlayStyle = getComputedStyle(overlay);
+      const dialogStyle = getComputedStyle(dialog);
+      const animation = overlay.getAnimations()[0];
+      return {
+        overlayClass: overlay.className,
+        overlayAnimation: overlayStyle.animationName,
+        overlayDuration: overlayStyle.animationDuration,
+        overlayFrames: animation ? animation.effect.getKeyframes() : [],
+        dialogAnimation: dialogStyle.animationName,
+        dialogShadow: dialogStyle.boxShadow,
+        bodyColor: getComputedStyle(body).color,
+      };
+    });
+    assert.ok(dialogInfo.overlayClass.includes('motion-fade-enter'));
+    assert.match(dialogInfo.overlayAnimation, /fade-enter/);
+    assert.ok(Math.abs(parseFloat(dialogInfo.overlayDuration) - 0.18) < 0.001);
+    assertOpacityFade(dialogInfo.overlayFrames, 'delete dialog overlay');
+    assert.equal(dialogInfo.dialogAnimation, 'none');
+    assert.equal(dialogInfo.bodyColor, 'rgb(92, 92, 92)', 'dialog body copy must be muted');
+    assert.ok(
+      dialogInfo.dialogShadow.includes('-1px'),
+      `dialog must use the Rune menu shadow spread, got ${dialogInfo.dialogShadow}`,
     );
   } finally {
     await context.close();
