@@ -454,6 +454,44 @@ async function metadataRoute(page, id, patch) {
     await route.fulfill({ json: { ...metadata, ...patch } });
   });
 }
+async function motionInfo(page, selector) {
+  return page.evaluate((selector) => {
+    const node = document.querySelector(`[data-sendly-ui] ${selector}`);
+    if (!node) return null;
+    const style = getComputedStyle(node);
+    return {
+      className: node.getAttribute('class') || '',
+      animationName: style.animationName,
+      animationDuration: style.animationDuration,
+      transitionDuration: style.transitionDuration,
+    };
+  }, selector);
+}
+async function waitForMotion(page, selector) {
+  await page.evaluate(
+    (selector) =>
+      Promise.all(
+        [...document.querySelectorAll(`[data-sendly-ui] ${selector}`)].flatMap((node) =>
+          node.getAnimations().map((animation) => animation.finished.catch(() => {})),
+        ),
+      ),
+    selector,
+  );
+}
+async function uploadLayoutBoxes(page) {
+  return page.evaluate(() => {
+    const box = (selector) => {
+      const rect = document.querySelector(`[data-sendly-ui] ${selector}`)?.getBoundingClientRect();
+      return rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null;
+    };
+    return {
+      form: box('.primary-form'),
+      panel: box('.selected-files-panel'),
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    };
+  });
+}
 
 before(async () => {
   await mkdir(resolve('work'), { recursive: true });
@@ -2226,6 +2264,260 @@ test('wide desktop centers sidebar and content inside a 1728px region', async ()
     const boxes = await wideDesktopBoxes(page);
     assertWideRegionStart(boxes, width);
     assertWideRegionContains(boxes);
+  } finally {
+    await context.close();
+  }
+});
+
+test('selected files dock right of the desktop form and stack below on narrow layouts', async () => {
+  for (const width of [1440, 1021]) {
+    const { context, page } = await newPage({ viewport: { width, height: 1000 } });
+    try {
+      await page.goto(origin);
+      await waitForUploadReady(page);
+      await chooseFiles(page, [
+        fileEntry('dock-a.txt', Buffer.from('alpha')),
+        fileEntry('dock-b.txt', Buffer.from('beta')),
+      ]);
+      await waitForText(page, 'dock-b.txt');
+      await waitForMotion(page, '.selected-files-panel');
+      const boxes = await uploadLayoutBoxes(page);
+      assert.ok(boxes.form && boxes.panel, `upload form and files panel must exist at ${width}px`);
+      assert.ok(
+        Math.abs(boxes.panel.width - 240) <= 1,
+        `selected files panel width ${boxes.panel.width} must be 240px at ${width}px`,
+      );
+      assert.ok(
+        Math.abs(boxes.panel.x - (boxes.form.x + boxes.form.width + 16)) <= 1.5,
+        `panel x ${boxes.panel.x} must be 16px right of form right ${boxes.form.x + boxes.form.width} at ${width}px`,
+      );
+      assert.ok(
+        Math.abs(boxes.panel.y - boxes.form.y) <= 1.5,
+        `panel top ${boxes.panel.y} must align with form top ${boxes.form.y} at ${width}px`,
+      );
+      assert.ok(
+        boxes.scrollWidth <= width + 1,
+        `desktop layout must not overflow ${width}px (scrollWidth ${boxes.scrollWidth})`,
+      );
+    } finally {
+      await context.close();
+    }
+  }
+  for (const width of [1020, 390]) {
+    const { context, page } = await newPage({ viewport: { width, height: 1000 } });
+    try {
+      await page.goto(origin);
+      await waitForUploadReady(page);
+      await chooseFiles(page, [fileEntry('stack-a.txt', Buffer.from('alpha'))]);
+      await waitForText(page, 'stack-a.txt');
+      await waitForMotion(page, '.selected-files-panel');
+      const boxes = await uploadLayoutBoxes(page);
+      assert.ok(boxes.form && boxes.panel, `upload form and files panel must exist at ${width}px`);
+      assert.ok(
+        Math.abs(boxes.panel.x - boxes.form.x) <= 1.5 &&
+          Math.abs(boxes.panel.width - boxes.form.width) <= 1.5,
+        `panel must be full width below the form at ${width}px`,
+      );
+      assert.ok(
+        Math.abs(boxes.panel.y - (boxes.form.y + boxes.form.height + 16)) <= 1.5,
+        `panel top ${boxes.panel.y} must sit 16px below form bottom at ${width}px`,
+      );
+      assert.ok(
+        boxes.scrollWidth <= width + 1,
+        `stacked layout must not overflow ${width}px (scrollWidth ${boxes.scrollWidth})`,
+      );
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+test('screen and selected-files transitions animate once without replay while typing', async () => {
+  const { context, page } = await newPage({ viewport: { width: 1440, height: 1100 } });
+  try {
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    const initial = await motionInfo(page, '.screen');
+    assert.ok(initial, 'screen wrapper must exist');
+    assert.equal(initial.className.includes('screen-enter'), false, 'initial screen must not animate');
+    await clickRole(page, 'button', 'Отправить по коду');
+    await waitForRole(page, 'heading', 'Отправить по коду');
+    const screen = await motionInfo(page, '.screen');
+    assert.ok(screen.className.includes('screen-enter'), 'route change must fade in the screen');
+    assert.match(screen.animationName, /screen-enter/);
+    const screenMs = parseFloat(screen.animationDuration) * 1000;
+    assert.ok(screenMs >= 120 && screenMs <= 180, `screen fade ${screenMs}ms must be 120-180ms`);
+    await waitForMotion(page, '.screen');
+    await fillField(page, 'Пароль (обязательно)', 'motion-pass');
+    const afterTyping = await motionInfo(page, '.screen');
+    assert.equal(
+      afterTyping.className.includes('screen-enter'),
+      false,
+      'typing must not replay the screen fade',
+    );
+    assert.equal(afterTyping.animationName, 'none');
+
+    await chooseFiles(page, [fileEntry('motion-a.txt', Buffer.from('a'))]);
+    await waitForText(page, 'motion-a.txt');
+    const panel = await motionInfo(page, '.selected-files-panel');
+    assert.ok(panel, 'selected files panel must exist');
+    assert.ok(panel.className.includes('motion-panel-enter'), 'new files panel must slide/fade in');
+    assert.match(panel.animationName, /panel-enter/);
+    const panelMs = parseFloat(panel.animationDuration) * 1000;
+    assert.ok(panelMs >= 120 && panelMs <= 180, `panel enter ${panelMs}ms must be 120-180ms`);
+    await waitForMotion(page, '.selected-files-panel');
+    await fillField(page, 'Пароль (обязательно)', 'motion-pass-2');
+    const afterPanelTyping = await motionInfo(page, '.selected-files-panel');
+    assert.ok(afterPanelTyping, 'selected files panel must survive typing');
+    assert.equal(
+      afterPanelTyping.className.includes('motion-panel-enter'),
+      false,
+      'typing must not replay the selected files panel animation',
+    );
+    assert.equal(afterPanelTyping.animationName, 'none');
+
+    await chooseFiles(page, [fileEntry('motion-b.txt', Buffer.from('b'))], 'Добавить файлы');
+    await waitForText(page, 'motion-b.txt');
+    const added = await motionInfo(page, '.selected-files-panel');
+    assert.ok(added.className.includes('motion-panel-enter'), 'adding a file must animate the panel');
+    await waitForMotion(page, '.selected-files-panel');
+    await clickRole(page, 'button', 'Убрать motion-a.txt');
+    await waitForTextGone(page, 'motion-a.txt');
+    const removed = await motionInfo(page, '.selected-files-panel');
+    assert.ok(
+      removed.className.includes('motion-panel-enter'),
+      'removing a file must animate the panel',
+    );
+    await waitForMotion(page, '.selected-files-panel');
+  } finally {
+    await context.close();
+  }
+});
+
+test('error notices, menus and delete dialog animate only when newly shown', async () => {
+  const { context, page } = await newPage({ viewport: { width: 1280, height: 1100 } });
+  try {
+    await page.route('**/api/v1/files', (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      return route.fulfill({ status: 503, json: { error: 'busy' } });
+    });
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    await clickRole(page, 'combobox', 'Срок хранения');
+    await waitForRole(page, 'option', '1 час');
+    let ttl = await motionInfo(page, '.ttl-menu');
+    assert.ok(ttl && ttl.className.includes('motion-menu-enter'), 'opening the expiry menu animates it');
+    assert.match(ttl.animationName, /menu-enter/);
+    await page.keyboard.press('ArrowDown');
+    await page.waitForFunction(() =>
+      (document.querySelector('.ttl-menu .menu-option.highlighted')?.textContent || '').includes(
+        '12 часов',
+      ),
+    );
+    ttl = await motionInfo(page, '.ttl-menu');
+    assert.ok(
+      ttl && !ttl.className.includes('motion-menu-enter'),
+      'changing expiry highlight must not replay the open animation',
+    );
+    assert.equal(ttl.animationName, 'none');
+    await page.keyboard.press('Escape');
+    await waitForNoRole(page, 'option', '1 час');
+
+    await clickRole(page, 'button', 'Language');
+    await waitForRole(page, 'option', 'English');
+    const language = await motionInfo(page, '.language-menu');
+    assert.ok(
+      language && language.className.includes('motion-menu-enter'),
+      'opening the language menu animates it',
+    );
+    assert.match(language.animationName, /menu-enter/);
+    await page.keyboard.press('Escape');
+    await waitForNoRole(page, 'option', 'English');
+
+    await chooseFiles(page, [fileEntry('notice.txt', Buffer.from('x'))]);
+    await waitForText(page, 'notice.txt');
+    await submitUpload(page);
+    await waitForText(page, 'Сервис занят. Повторите позже');
+    const notice = await motionInfo(page, '.error-notice');
+    assert.ok(notice && notice.className.includes('motion-notice-enter'), 'new notice must rise in');
+    assert.match(notice.animationName, /notice-enter/);
+    const noticeMs = parseFloat(notice.animationDuration) * 1000;
+    assert.ok(noticeMs >= 120 && noticeMs <= 180, `notice enter ${noticeMs}ms must be 120-180ms`);
+    await waitForMotion(page, '.error-notice');
+    await clickRole(page, 'button', 'Language');
+    await waitForRole(page, 'option', 'English');
+    const stableNotice = await motionInfo(page, '.error-notice');
+    assert.ok(stableNotice, 'error notice must stay visible while switching menus');
+    assert.equal(
+      stableNotice.className.includes('motion-notice-enter'),
+      false,
+      'unrelated renders must not replay the error notice animation',
+    );
+    assert.equal(stableNotice.animationName, 'none');
+    await page.keyboard.press('Escape');
+    await waitForNoRole(page, 'option', 'English');
+  } finally {
+    await context.close();
+  }
+});
+
+test('delete confirmation animates each time it opens', async () => {
+  const { context, page } = await newPage({ viewport: { width: 1280, height: 1100 } });
+  try {
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    await chooseFiles(page, [fileEntry('dialog.txt', Buffer.from('dialog'))]);
+    await waitForText(page, 'dialog.txt');
+    await submitUpload(page);
+    await readShareLink(page);
+    await clickRole(page, 'button', 'Удалить');
+    await waitForRole(page, 'dialog', 'Удалить передачу?');
+    const dialog = await motionInfo(page, '.dialog');
+    assert.ok(dialog && dialog.className.includes('motion-dialog-enter'), 'dialog must scale/fade in');
+    assert.match(dialog.animationName, /dialog-enter/);
+    const overlay = await motionInfo(page, '.dialog-overlay');
+    assert.ok(
+      overlay && overlay.className.includes('motion-dialog-overlay-enter'),
+      'dialog overlay must fade in',
+    );
+    assert.match(overlay.animationName, /dialog-overlay-enter/);
+    await page.keyboard.press('Escape');
+    await waitForNoRole(page, 'dialog', 'Удалить передачу?');
+    await clickRole(page, 'button', 'Удалить');
+    await waitForRole(page, 'dialog', 'Удалить передачу?');
+    const reopened = await motionInfo(page, '.dialog');
+    assert.ok(
+      reopened.className.includes('motion-dialog-enter'),
+      'reopening the delete dialog must animate it again',
+    );
+  } finally {
+    await context.close();
+  }
+});
+
+test('reduced motion disables enter animations and control transitions', async () => {
+  const { context, page } = await newPage({
+    viewport: { width: 1440, height: 1100 },
+    reducedMotion: 'reduce',
+  });
+  try {
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    await clickRole(page, 'button', 'Отправить по коду');
+    await waitForRole(page, 'heading', 'Отправить по коду');
+    const screen = await motionInfo(page, '.screen');
+    assert.ok(screen.className.includes('screen-enter'));
+    assert.equal(parseFloat(screen.animationDuration), 0, 'reduced motion must zero screen fade');
+    await chooseFiles(page, [fileEntry('reduced.txt', Buffer.from('x'))]);
+    await waitForText(page, 'reduced.txt');
+    const panel = await motionInfo(page, '.selected-files-panel');
+    assert.ok(panel.className.includes('motion-panel-enter'));
+    assert.equal(parseFloat(panel.animationDuration), 0, 'reduced motion must zero panel slide');
+    const button = await motionInfo(page, '.btn');
+    assert.ok(
+      button.transitionDuration.split(',').every((value) => parseFloat(value) === 0),
+      `reduced motion must zero control transitions (${button.transitionDuration})`,
+    );
   } finally {
     await context.close();
   }
