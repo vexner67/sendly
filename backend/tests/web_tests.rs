@@ -696,7 +696,7 @@ fn boot_document_has_reference_boot_shell_status_and_assets() {
         html.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"/assets/favicon.svg\">")
     );
     assert!(html.contains("href=\"/assets/boot.css\""));
-    assert!(html.contains("href=\"/assets/app.css\""));
+    assert!(!html.contains("href=\"/assets/app.css\""));
     assert!(html.contains("src=\"/assets/boot.js\""));
     assert!(!html.contains("<script>") && !html.contains("<style"));
 }

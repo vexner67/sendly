@@ -72,4 +72,54 @@ cp "$root/frontend/web/index.html" "$root/frontend/web/boot.js" \
   "$root/frontend/web/ui.js" "$out/"
 mkdir -p "$out/fonts"
 cp "$root/frontend/web/fonts/"* "$out/fonts/"
+
+# Desktop keeps the original Rune frontend bytes. Mobile touch devices use the
+# lightweight native DOM bundle above.
+rune_root="$root/frontend/rune"
+rune_out="$out/rune"
+CARGO_TARGET_DIR="$root/frontend/target" cargo build \
+  --manifest-path "$rune_root/Cargo.toml" \
+  --lib \
+  --target wasm32-unknown-unknown \
+  --release \
+  --locked
+rune_wasm="$root/frontend/target/wasm32-unknown-unknown/release/sendly_web_rune.wasm"
+if [ ! -f "$rune_wasm" ]; then
+  echo "missing Rune wasm artifact: $rune_wasm" >&2
+  exit 1
+fi
+mkdir -p "$rune_out"
+wasm-bindgen --target web --out-dir "$rune_out" --out-name app --remove-name-section "$rune_wasm"
+python3 "$root/scripts/patch_web_bridge.py" "$rune_out"
+
+# Rune fetches its full browser Inter faces from the module directory when cut-Inter text is
+# shaped. Copy them from the pinned Rune checkout so desktop stays self-hosted.
+rev_short="$(sed -n 's/.*rev = "\([0-9a-f]*\)".*/\1/p' "$rune_root/Cargo.toml" | cut -c1-7)"
+font_dir=""
+for candidate in "${CARGO_HOME:-$HOME/.cargo}"/git/checkouts/rune-*/*/crates/rune/assets/web; do
+  case "$candidate" in
+    */"$rev_short"*/crates/rune/assets/web)
+      if [ -d "$candidate" ]; then
+        font_dir="$candidate"
+        break
+      fi
+      ;;
+  esac
+done
+if [ -z "$font_dir" ]; then
+  echo "could not locate Rune web fonts for revision $rev_short" >&2
+  exit 1
+fi
+for font in Inter-Regular.ttf Inter-Medium.ttf Inter-SemiBold.ttf; do
+  if [ ! -f "$font_dir/$font" ]; then
+    echo "missing Rune web font: $font_dir/$font" >&2
+    exit 1
+  fi
+  cp "$font_dir/$font" "$rune_out/$font"
+done
+rune_dir="$(dirname "$(dirname "$font_dir")")"
+license="$rune_dir/../rune-text-fonts/assets/Inter-LICENSE.txt"
+if [ -f "$license" ]; then
+  cp "$license" "$rune_out/Inter-LICENSE.txt"
+fi
 echo "built Sendly frontend into $out"

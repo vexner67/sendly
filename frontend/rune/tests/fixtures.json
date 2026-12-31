@@ -1,0 +1,45 @@
+{
+  "unprotectedSingle": {
+    "name": "секретный-файл.txt",
+    "plaintext": "c2VjcmV0IHBheWxvYWQKAGJpbmFyecO/",
+    "fragment": "#v=1&k=pLzU7AQcNExkfJSsxNz0DCQ8VGyEnLTM5PwULERcdIw",
+    "body": "U0RFTkMwMDHE3PQMJDxUbISctMzHs7/SrPRO5mnGDB4axoPd/fNYFzN3UbqA2CgTOxDfGM+2CsAnq2eMylCImDIS/EZ/EMVviF22hFHrGisYugSnRouuXlMwXa43z1oOM2pu6eQD+UpLMsxNcf5ufQm3vrE="
+  },
+  "protectedSingle": {
+    "name": "секретный-файл.txt",
+    "plaintext": "c2VjcmV0IHBheWxvYWQKAGJpbmFyecO/",
+    "password": "пароль % 123",
+    "fragment": "#v=1&p=ZX2VrcXd9Q0lPVVthZ21zXWNpb3V7QUdNU1lfT0p55Nkqyx1Echtt0ipBLnVOGo_F_D7JHxwEZk4JMm75DJH_ceQLRsCjXrvsIawCA",
+    "body": "U0RFTkMwMDFBWXGJobnR6QEZMUkDOHcJAI4rfohOp+KR+x6ZKvpINc/y1yky+kHBjJt1rf66MGfFAz9nn7MkkDE3PY0l4TL1C8+K7WsHdadc9gtAL5oXFugo1Z21dPDulhtsYbTdBux5GFibVxXHOqMn9Tk="
+  },
+  "multiUnprotected": {
+    "files": [
+      {
+        "name": "повтор.bin",
+        "bytes": "AP8BAg=="
+      },
+      {
+        "name": "пустой.txt",
+        "bytes": ""
+      },
+      {
+        "name": "повтор.bin",
+        "bytes": "0LLRgtC+0YDQvtC5INGE0LDQudC7Cg=="
+      }
+    ],
+    "fragment": "#v=1&k=5v4WLkZedo6mvtbuBh42TmZ-lq7G3vYOJj5Wboaets4",
+    "body": "U0RFTkMwMDEGHjZOZn6Wrsbe9g5s7XHoIUL12xtExq2OUJqFz8993Dit1SFtNLoEtLSL0iNcbxrf6i0gZPvjWy4wxReW9Nn4Z4UFG1jMcPHObCJF0i31a3u7gENiSwa8SxdA9LFcr0Q8WM2l4JeyRXBXPYl4qGk50aonzLqm+ebrisWvFaIz1l5XxmcbS55qAoEZ3MWS/gIaAvwKmzT3bpuibgpKYsey/eGUxosVjiO82oqKss3d7lGr/Qg3"
+  },
+  "recovery": {
+    "fragment": "#v=1&p=ZX2VrcXd9Q0lPVVthZ21zXWNpb3V7QUdNU1lfT0p55Nkqyx1Echtt0ipBLnVOGo_F_D7JHxwEZk4JMm75DJH_ceQLRsCjXrvsIawCA",
+    "password": "пароль % 123",
+    "code": "9ZRH9-ZRH9Z",
+    "id": "G-lRKFUEemFnmCToqn-vGngDlcX4vKlF",
+    "capsule": "1.MUlheZGpwdnxCSE5UWmBmUFZcYmhudHpARkxSRoekkjeFnCTVsEwagXjCfKU1VTNjQfEWaiklhZ0-1ETsvCdPmsQXCr8NfsMPCI2a9ZEo_wKdeGWOrzrCWfXihu0aNQTRuLizyRVkT3QS7mxmCGdlF5Zu4BQp9CDk-yzk_og9nbvMcIQFM_aatoz28MyRXQSGLB3Fh3XJC85"
+  },
+  "codeId": {
+    "input": "abcde-fghjk",
+    "normalized": "ABCDEFGHJK",
+    "id": "UFUliA7G22eS9MRSTaGE4hvZm0eyXN9Z"
+  }
+}

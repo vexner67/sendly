@@ -1,0 +1,104 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { chromium, devices, webkit } from 'playwright';
+
+const root = resolve(import.meta.dirname, '../..');
+let server, origin, temporary;
+
+async function freePort() {
+  const probe = createServer();
+  probe.listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const port = probe.address().port;
+  await new Promise((done) => probe.close(done));
+  return port;
+}
+
+before(async () => {
+  temporary = await mkdtemp(join(tmpdir(), 'sendly-mobile-native-'));
+  const port = await freePort();
+  origin = `http://127.0.0.1:${port}`;
+  server = spawn(join(root, 'bin', 'sendly'), [], {
+    env: {
+      ...process.env,
+      SENDLY_ADDR: `127.0.0.1:${port}`,
+      SENDLY_PUBLIC_URL: origin,
+      SENDLY_DATA_DIR: join(temporary, 'data'),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (server.exitCode !== null) throw new Error('server exited during startup');
+    try {
+      if ((await fetch(`${origin}/healthz`)).ok) return;
+    } catch {
+      /* startup */
+    }
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  throw new Error('server startup timeout');
+});
+
+after(async () => {
+  if (server && server.exitCode === null) {
+    server.kill('SIGTERM');
+    await once(server, 'exit');
+  }
+  if (temporary) await rm(temporary, { recursive: true, force: true });
+});
+
+test('desktop browsers load the original Rune interface', async () => {
+  const browser = await chromium.launch();
+  const errors = [];
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(origin);
+    await page.getByRole('heading', { name: 'Отправить по ссылке', exact: true }).first().waitFor();
+    assert.equal(await page.locator('[data-rune-a11y]').count(), 1);
+    assert.equal(await page.locator('[data-sendly-ui]').count(), 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('mobile WebKit loads the fast native DOM interface', async () => {
+  const browser = await webkit.launch();
+  const errors = [];
+  const requested = [];
+  try {
+    const context = await browser.newContext({ ...devices['iPhone 13'] });
+    const page = await context.newPage();
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('request', (request) => requested.push(request.url()));
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'gpu', { value: undefined, configurable: true });
+      Object.defineProperty(WebAssembly, 'Suspending', { value: undefined, configurable: true });
+      Object.defineProperty(WebAssembly, 'promising', { value: undefined, configurable: true });
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        if (/webgl|webgpu|bitmaprenderer/.test(String(type))) return null;
+        return original.call(this, type, ...args);
+      };
+    });
+    await page.goto(origin);
+    await page.getByRole('heading', { name: 'Отправить по ссылке', exact: true }).first().waitFor();
+    await page.waitForFunction(() =>
+      (document.querySelector('[data-sendly-ui]')?.textContent || '').includes('До 10 файлов'),
+    );
+    assert.equal(await page.locator('[data-sendly-ui]').count(), 1);
+    assert.equal(await page.locator('canvas').count(), 0);
+    assert.equal(requested.some((url) => url.includes('/assets/rune/')), false);
+    assert.deepEqual(errors, []);
+    await context.close();
+  } finally {
+    await browser.close();
+  }
+});
