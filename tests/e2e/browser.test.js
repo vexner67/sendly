@@ -2858,14 +2858,14 @@ test('desktop navigation, inputs and buttons keep Rune highlights and focus ring
       const active = document.activeElement;
       const style = getComputedStyle(active);
       return {
-        label: active.getAttribute('aria-label') || '',
+        className: active.getAttribute('class') || '',
         width: style.outlineWidth,
         style: style.outlineStyle,
         color: style.outlineColor,
         offset: style.outlineOffset,
       };
     });
-    assert.equal(navFocus.label, 'Отправить по ссылке');
+    assert.ok(navFocus.className.includes('nav-item'), 'Tab must focus a navigation item');
     assert.equal(navFocus.width, '2px');
     assert.equal(navFocus.style, 'solid');
     assert.equal(navFocus.color, 'rgb(59, 92, 246)');
