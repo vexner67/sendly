@@ -1,0 +1,101 @@
+# Specification: full desktop visual and interaction parity
+
+Date: 2026-12-31
+
+Reference: Rune implementation at commit `2637aad`
+(`frontend/src/app.rs`, `ui.rs`, `theme.rs`) and its motion/focus primitives.
+
+## Shell and layout
+
+- Desktop shell (`window.innerWidth > 960`):
+  - the page remains centered in a 1728px frame;
+  - the sidebar is full viewport height and stays fixed at the top while the
+    document scrolls (`position: sticky; top: 0; height: 100vh`);
+  - content column keeps max 560px, padding 81/20/64, stack gap 20px;
+  - the selected-files card keeps the previously specified 240px right panel
+    above 1020px and stacks below at 1020px and below.
+- Mobile shell stays the native DOM compact layout with its 56px topbar and
+  16px content gutter; shared token and focus corrections do not change its
+  geometry or add canvas/GPU requirements.
+- Language trigger is fixed at right 24px, bottom 20px; language list is fixed
+  at right 24px, bottom 54px (trigger bottom + 28px height + 6px gap), width
+  160px.
+- Card spacing:
+  - form cards (`ui::form` equivalent: upload, receive link/code) use 20px
+    gap between the gap-16 form body and the action button;
+  - plain cards (file unlock/legacy, deleted, not-found, share, selected files,
+    ready files) use 12px gap;
+  - legacy/e2ee metadata summary uses 4px gap;
+  - upload over-long password error is placed after the expiry/password row in
+    the 16px-gap form body;
+  - required-password bubble is absolutely positioned 8px above the password
+    input, horizontally centered on it, and does not shift layout.
+
+## Tokens and states
+
+- Light menu shadow: `0 0 0 0.5px #0000001f, 0 4px 8px -1px #00000014,
+  0 8px 16px 0 #0000000a`; dark menu shadow unchanged.
+- Share command icon colour: `muted` in light mode, `#8f8f8f` in dark mode.
+- Inactive navigation index colour is `faint` (`#888888` light, `#6a6a6a`
+  dark); inactive label is `muted`; active/hover index and label are `ink`.
+- Disabled controls keep their normal colours (no opacity dimming) and show
+  the default cursor.
+- Hover/press surfaces:
+  - neutral buttons: hover `surface_hover`, press `surface_pressed`, border
+    hover `border_strong`;
+  - primary: hover `primary_hover`, press `primary_pressed`;
+  - danger: hover and press `danger_surface`, border hover `danger_border`;
+  - picker: base `surface`, hover `surface_hover`, press `surface_pressed`,
+    drag-over `surface_hover`/accent dashed border;
+  - selected-file remove button: hover `surface` (not `surface_hover`), press
+    `surface_pressed`;
+  - share command: hover `surface_hover`, press scale 0.985, icon hover `ink`;
+  - TTL/language option hover and TTL highlight: `field_hover`;
+  - language trigger and GitHub link have no hover background; language
+    trigger text transitions to `ink` on hover; GitHub link keeps Rune's
+    transparent state;
+  - press scale 0.985 and 120ms down / 160ms release transform timing apply to
+    buttons, picker, share command, nav items, language trigger and password
+    toggle.
+- Colour/background hover transitions use 150ms ease.
+
+## Focus rings
+
+- Keyboard-only outer rings (2px width, 2px offset, accent unless noted):
+  buttons, navigation, GitHub link, menu toggle, language trigger, combobox;
+  the share command uses `ink` as its ring colour.
+- Text inputs: no browser outline; inset 1px ring in `input_focus` (light
+  accent, dark `#6b8fff`) with the field shadow, always for pointer and
+  keyboard focus. Invalid inputs keep the 1px `danger_border` and focus ring in
+  `danger`; invalid hover does not change the field background.
+- Password toggle and error-notice close button: 2px accent ring with 1px
+  offset.
+- Disabled controls are not focusable.
+
+## Motion
+
+- Screen change, selected-files panel and error notice keep the keyed offsets
+  and opacity from the earlier parity fix (12px horizontal panel, 8px vertical
+  notice, 180ms).
+- Menus (TTL/language) and the delete overlay use the Rune default opacity
+  fade only (180ms); the delete dialog itself has no separate scale/transform.
+- Required-password bubble and upload status boxes fade in with opacity when
+  newly shown and do not replay on unrelated renders.
+- Initial page load does not run an enter animation.
+- `prefers-reduced-motion: reduce` sets all animation and transition durations
+  to zero.
+
+## Verification
+
+- E2E browser tests assert:
+  - desktop sidebar sticky/full-height on scroll; language trigger/menu
+    coordinates; card gap values and metadata gap; required-bubble position and
+    no layout shift;
+  - computed colours for nav states, button/picker/share/file-row hover and
+    press states, disabled opacity/cursor, input/combobox/toggle focus styles;
+  - keyframes for screen/panel/notice/menu/dialog/required/status fades and
+    off/offset values, no replay on unrelated renders, reduced-motion zeroes
+    durations.
+- `make check`, `make build`, `npm run test:e2e` pass.
+- Production verification checks computed styles/geometry on the deployed
+  release.
