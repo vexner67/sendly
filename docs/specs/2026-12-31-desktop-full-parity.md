@@ -17,6 +17,8 @@ Reference: Rune implementation at commit `2637aad`
 - Mobile shell stays the native DOM compact layout with its 56px topbar and
   16px content gutter; shared token and focus corrections do not change its
   geometry or add canvas/GPU requirements.
+- The desktop selected-files panel is only mounted while the upload form is not
+  busy, matching `upload_drop_enabled` in the Rune view.
 - Language trigger is fixed at right 24px, bottom 20px; language list is fixed
   at right 24px, bottom 54px (trigger bottom + 28px height + 6px gap), width
   160px.
@@ -43,6 +45,9 @@ Reference: Rune implementation at commit `2637aad`
   and label are `ink`.
 - Disabled controls keep their normal colours (no opacity dimming) and show
   the default cursor.
+- TTL expiry options keep a single highlight: pointer movement updates
+  `ttl_highlight` and moves the `.highlighted` class without re-rendering or
+  replaying the open fade, and keyboard navigation continues from that option.
 - Hover/press surfaces:
   - neutral buttons: hover `surface_hover`, press `surface_pressed`, border
     hover `border_strong`;
@@ -82,8 +87,18 @@ Reference: Rune implementation at commit `2637aad`
   notice, 180ms).
 - Menus (TTL/language) and the delete overlay use the Rune default opacity
   fade only (180ms); the delete dialog itself has no separate scale/transform.
-- Required-password bubble and upload status boxes fade in with opacity when
-  newly shown and do not replay on unrelated renders.
+- Required-password bubble, configuration error/retry insertion, upload status
+  boxes and file-route status boxes (legacy ready, ready downloads and error
+  phase cancellation) fade in with opacity when newly shown and do not replay
+  on unrelated renders or status text updates.
+- Exiting transient UI fades out over 120ms through an inert,
+  `aria-hidden` `#sendly-exit-layer` sibling outside `[data-sendly-ui]`, so
+  state updates, focus and queries stay immediate while the previous visual
+  fades: screen (`opacity`), TTL/language menus, delete overlay, required
+  bubble and status boxes (`opacity`), error notice (`opacity` + 8px downward
+  offset) and the selected-files panel (`opacity` + 12px right offset). Ghosts
+  are skipped under reduced motion and removed after `animationend` (250ms
+  fallback).
 - Initial page load does not run an enter animation.
 - `prefers-reduced-motion: reduce` sets all animation and transition durations
   to zero.

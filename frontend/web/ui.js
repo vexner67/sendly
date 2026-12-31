@@ -39,6 +39,7 @@ const NAV_ITEMS = [
 ];
 
 let uiRoot = null;
+let exitLayer = null;
 let lastDesktop = null;
 let lastScreenKey = null;
 let lastFilesKey = null;
@@ -47,7 +48,8 @@ let lastTtlOpen = false;
 let lastLanguageOpen = false;
 let lastDialogOpen = false;
 let lastRequiredPassword = null;
-let lastUploadStatusKey = null;
+let lastStatusKey = null;
+let lastConfigFailed = false;
 let limits = { maxFiles: 10, maxTotalSize: 104857600, passwordMaxChars: 32, encryption: 'e2ee_aes_256_gcm_v1' };
 const translationCache = new Map();
 
@@ -1450,8 +1452,8 @@ function statusBoxHtml(message, warning = false, enter = false) {
   return `<div class="${className}" role="status">${esc(t(message))}</div>`;
 }
 
-function inlineErrorHtml(message) {
-  return `<span class="inline-error" role="alert">${esc(t(message))}</span>`;
+function inlineErrorHtml(message, enter = false) {
+  return `<span class="inline-error${enter ? ' motion-fade-enter' : ''}" role="alert">${esc(t(message))}</span>`;
 }
 
 function requiredAlertHtml(key, motion) {
@@ -1568,8 +1570,9 @@ function uploadViewHtml(motion) {
     parts.push(statusBoxHtml(state.upload.status.text, false, motion.status));
   }
   if (state.config.state === 'failed') {
-    parts.push(inlineErrorHtml(state.config.message));
-    parts.push(`<button type="button" class="btn btn-secondary" data-action="retry-config" aria-label="${esc(t('Повторить'))}"><span>${esc(t('Повторить').toUpperCase())}</span></button>`);
+    parts.push(inlineErrorHtml(state.config.message, motion.configFailed));
+    const retryClass = motion.configFailed ? 'btn btn-secondary motion-fade-enter' : 'btn btn-secondary';
+    parts.push(`<button type="button" class="${retryClass}" data-action="retry-config" aria-label="${esc(t('Повторить'))}"><span>${esc(t('Повторить').toUpperCase())}</span></button>`);
   }
   const ready = configReady();
   const disabled = !ready || state.upload.busy;
@@ -1713,7 +1716,9 @@ function fileViewHtml(motion) {
           : `<button type="button" class="btn btn-primary" data-action="submit-file-password" aria-label="${esc(t('Получить'))}" ${file.busy ? 'disabled' : ''}><span>${esc(t('Получить').toUpperCase())}</span></button>`}
       </div>`);
     }
-    if (ready && file.status && !file.status.error) parts.push(statusBoxHtml(file.status.text));
+    if (ready && file.status && !file.status.error) {
+      parts.push(statusBoxHtml(file.status.text, false, motion.status));
+    }
   } else if (file.phase === 'working') {
     parts.push(headingHtml('Получение файла'));
     parts.push(`<button type="button" class="btn btn-secondary" data-action="cancel-file" aria-label="${esc(t('Отмена'))}"><span>${esc(t('Отмена').toUpperCase())}</span></button>`);
@@ -1735,10 +1740,14 @@ function fileViewHtml(motion) {
       ${file.files.length > 1 ? `<button type="button" class="btn btn-primary ready-archive" data-action="save-archive" aria-label="${esc(t('Скачать все'))}" ${file.archivePreparing ? 'disabled' : ''}><span>${esc(t('Скачать все').toUpperCase())}</span></button>` : ''}
     </div>`;
     parts.push(`<div class="card">${header}${fileRows}</div>`);
-    if (file.status && !file.status.error) parts.push(statusBoxHtml(file.status.text));
+    if (file.status && !file.status.error) {
+      parts.push(statusBoxHtml(file.status.text, false, motion.status));
+    }
   } else if (file.phase === 'error') {
     parts.push(headingHtml('Не удалось открыть файл'));
-    if (file.status && !file.status.error) parts.push(statusBoxHtml(file.status.text));
+    if (file.status && !file.status.error) {
+      parts.push(statusBoxHtml(file.status.text, false, motion.status));
+    }
     parts.push(`<button type="button" class="btn btn-primary" data-action="retry-file" aria-label="${esc(t('Повторить'))}"><span>${esc(t('Повторить').toUpperCase())}</span></button>`);
   }
   return `<div class="stack">${parts.join('')}</div>`;
@@ -1916,7 +1925,13 @@ function restoreFocus(snapshot) {
 }
 
 function uploadPanelVisible() {
-  return !state.deleted && !state.share && routeIs('upload', 'upload_code') && state.upload.files.length > 0;
+  return (
+    !state.deleted &&
+    !state.share &&
+    routeIs('upload', 'upload_code') &&
+    !state.upload.busy &&
+    state.upload.files.length > 0
+  );
 }
 
 function currentScreenKey() {
@@ -1934,10 +1949,21 @@ function currentNoticeKey() {
   return notice ? notice.text : null;
 }
 
-function currentUploadStatusKey() {
-  if (state.deleted || state.share || !routeIs('upload', 'upload_code')) return null;
-  if (!state.upload.status || state.upload.status.error) return null;
-  return state.upload.status.text;
+function currentVisibleStatusKey() {
+  if (state.deleted || state.share) return null;
+  if (routeIs('upload', 'upload_code')) {
+    if (!state.upload.status || state.upload.status.error) return null;
+    return `upload:${state.upload.status.text}`;
+  }
+  if (state.route.route === 'file') {
+    const status = state.file.status;
+    if (!status || status.error) return null;
+    const phase = state.file.phase;
+    if (phase === 'legacy_ready' || phase === 'ready' || phase === 'error') {
+      return `file:${phase}:${status.text}`;
+    }
+  }
+  return null;
 }
 
 function nextMotion() {
@@ -1945,7 +1971,12 @@ function nextMotion() {
   const filesKey = currentFilesKey();
   const noticeKey = currentNoticeKey();
   const requiredNow = state.requiredPassword;
-  const uploadStatusNow = currentUploadStatusKey();
+  const statusNow = currentVisibleStatusKey();
+  const configFailedNow =
+    !state.deleted &&
+    !state.share &&
+    routeIs('upload', 'upload_code') &&
+    state.config.state === 'failed';
   const ttlOpen = Boolean(state.upload.ttlOpen);
   const languageOpen = Boolean(state.languageOpen);
   const dialogOpen = Boolean(state.share && state.share.deleteDialog);
@@ -1957,7 +1988,8 @@ function nextMotion() {
     language: languageOpen && !lastLanguageOpen,
     dialog: dialogOpen && !lastDialogOpen,
     required: requiredNow !== null && lastRequiredPassword === null,
-    status: uploadStatusNow !== null && lastUploadStatusKey === null,
+    status: statusNow !== null && lastStatusKey === null,
+    configFailed: configFailedNow && !lastConfigFailed,
   };
   lastScreenKey = screenKey;
   lastFilesKey = filesKey;
@@ -1966,14 +1998,136 @@ function nextMotion() {
   lastLanguageOpen = languageOpen;
   lastDialogOpen = dialogOpen;
   lastRequiredPassword = requiredNow;
-  lastUploadStatusKey = uploadStatusNow;
+  lastStatusKey = statusNow;
+  lastConfigFailed = configFailedNow;
   return motion;
+}
+
+const GHOST_ATTRIBUTES = [
+  'id',
+  'role',
+  'name',
+  'tabindex',
+  'data-sendly-ui',
+  'data-action',
+  'data-field',
+  'data-url',
+  'data-english',
+  'data-index',
+  'data-target',
+  'data-hover-marker',
+  'aria-label',
+  'aria-labelledby',
+  'aria-describedby',
+  'aria-expanded',
+  'aria-selected',
+  'aria-modal',
+  'aria-live',
+];
+
+function collectExitCandidates(motion) {
+  if (!uiRoot) return [];
+  const exits = [];
+  const add = (category, selector, animation, { skipOnScreenChange = false, node = null } = {}) => {
+    if (skipOnScreenChange && motion.screen) return;
+    const element = node || uiRoot.querySelector(selector);
+    if (!element) return;
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 0 && rect.height <= 0) return;
+    exits.push({ category, selector, animation, node: element, rect });
+  };
+  if (motion.screen) add('screen', '.screen', 'exit-screen');
+  add('ttl', '.ttl-menu', 'exit-fade', { skipOnScreenChange: true });
+  add('language', '.language-menu', 'exit-fade');
+  add('dialog', '.dialog-overlay', 'exit-fade');
+  add('notice', '.error-notice', 'exit-notice');
+  add('panel', '.selected-files-panel', 'exit-panel', { skipOnScreenChange: true });
+  add('required', '.required-alert', 'exit-fade', { skipOnScreenChange: true });
+  if (!motion.screen) {
+    for (const node of uiRoot.querySelectorAll('.status-box')) {
+      add('status', '.status-box', 'exit-fade', { node });
+    }
+  }
+  return exits;
+}
+
+function sanitizeGhost(root) {
+  const clean = (element) => {
+    for (const attribute of GHOST_ATTRIBUTES) element.removeAttribute(attribute);
+    element.setAttribute('tabindex', '-1');
+    element.classList.remove(
+      'screen-enter',
+      'motion-panel-enter',
+      'motion-notice-enter',
+      'motion-fade-enter',
+    );
+  };
+  clean(root);
+  root.querySelectorAll('*').forEach(clean);
+  root.setAttribute('aria-hidden', 'true');
+  root.setAttribute('inert', '');
+  return root;
+}
+
+function spawnGhost(exit) {
+  const ghost = sanitizeGhost(exit.node.cloneNode(true));
+  ghost.classList.add('exit-ghost', exit.animation);
+  const style = ghost.style;
+  style.inset = 'auto';
+  style.position = 'fixed';
+  style.left = `${exit.rect.left}px`;
+  style.top = `${exit.rect.top}px`;
+  style.width = `${exit.rect.width}px`;
+  style.height = `${exit.rect.height}px`;
+  style.right = 'auto';
+  style.bottom = 'auto';
+  style.margin = '0';
+  style.maxWidth = 'none';
+  style.minHeight = '0';
+  style.boxSizing = 'border-box';
+  style.transform = 'none';
+  style.pointerEvents = 'none';
+  exitLayer.appendChild(ghost);
+  let removed = false;
+  const remove = () => {
+    if (!removed) {
+      removed = true;
+      ghost.remove();
+    }
+  };
+  ghost.addEventListener('animationend', remove, { once: true });
+  window.setTimeout(remove, 250);
+}
+
+function spawnExitGhosts(exits, motion) {
+  if (!exitLayer || exits.length === 0) return;
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (const exit of exits) {
+    if (exit.category === 'screen') {
+      spawnGhost(exit);
+      continue;
+    }
+    if (exit.category === 'notice') {
+      const next = uiRoot.querySelector('.error-notice');
+      if (next && !motion.notice) continue;
+      spawnGhost(exit);
+      continue;
+    }
+    if (exit.category === 'status') {
+      if (uiRoot.querySelector('.status-box')) continue;
+      spawnGhost(exit);
+      continue;
+    }
+    if (uiRoot.querySelector(exit.selector)) continue;
+    spawnGhost(exit);
+  }
 }
 
 function render(focusKey = null, focusSnapshot = null) {
   if (!uiRoot) return;
   const current = focusSnapshot || captureFocus();
   const motion = nextMotion();
+  const exits = collectExitCandidates(motion);
   document.title = currentTitle();
   uiRoot.innerHTML = viewHtml(motion);
   lastDesktop = window.innerWidth > 960;
@@ -1982,6 +2136,7 @@ function render(focusKey = null, focusSnapshot = null) {
   } else if (current) {
     restoreFocus(current);
   }
+  spawnExitGhosts(exits, motion);
 }
 
 /* Input handling */
@@ -2019,6 +2174,19 @@ function handleInput(target) {
     return;
   }
   render(null, snapshot);
+}
+
+function handleTtlHover(event) {
+  if (!event.target || !event.target.closest) return;
+  const target = event.target.closest('.ttl-menu .menu-option[data-action="choose-ttl"]');
+  if (!target || !uiRoot.contains(target)) return;
+  const index = Number(target.dataset.index);
+  if (!Number.isInteger(index) || index === state.upload.ttlHighlight) return;
+  state.upload.ttlHighlight = index;
+  const options = Array.from(uiRoot.querySelectorAll('.ttl-menu .menu-option'));
+  options.forEach((option, optionIndex) => {
+    option.classList.toggle('highlighted', optionIndex === index);
+  });
 }
 
 function handleClick(event) {
@@ -2269,7 +2437,13 @@ export function start() {
   const bootShell = app.querySelector('[data-site]');
   if (bootShell) bootShell.remove();
   app.appendChild(uiRoot);
+  exitLayer = document.createElement('div');
+  exitLayer.id = 'sendly-exit-layer';
+  exitLayer.setAttribute('aria-hidden', 'true');
+  exitLayer.setAttribute('inert', '');
+  app.appendChild(exitLayer);
   uiRoot.addEventListener('click', handleClick);
+  uiRoot.addEventListener('mousemove', handleTtlHover);
   uiRoot.addEventListener('input', (event) => handleInput(event.target));
   uiRoot.addEventListener('change', handleChange);
   document.addEventListener('keydown', handleKeydown);

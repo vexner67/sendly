@@ -777,13 +777,16 @@ body {
   width: 100%;
   height: 56px;
   padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border: 1px dashed var(--s-border);
   border-radius: 4px;
   background: var(--s-surface);
   color: var(--s-ink);
   font-family: var(--s-font-mono);
   font-size: 13px;
-  line-height: 16px;
+  line-height: 20px;
   font-weight: 500;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -1216,7 +1219,7 @@ body {
   border-radius: 4px;
   color: var(--s-muted);
   font-family: var(--s-font-sans);
-  font-size: 18px;
+  font-size: 13px;
   line-height: 20px;
 }
 
@@ -1300,6 +1303,46 @@ body {
   }
 }
 
+@keyframes screen-exit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-exit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes panel-exit {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+@keyframes notice-exit {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
 .screen-enter {
   animation: screen-enter 0.18s cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -1316,10 +1359,59 @@ body {
   animation: fade-enter 0.18s cubic-bezier(0.23, 1, 0.32, 1);
 }
 
+/* Exit ghosts reproduce Rune's 120ms removal fade without delaying state. */
+#sendly-exit-layer {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 300;
+}
+
+:where(#sendly-exit-layer) button {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+:where(#sendly-exit-layer) input,
+:where(#sendly-exit-layer) h2 {
+  margin: 0;
+  padding: 0;
+}
+
+.exit-ghost {
+  animation-duration: 0.12s;
+  animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  animation-fill-mode: forwards;
+  pointer-events: none;
+}
+
+.exit-screen {
+  animation-name: screen-exit;
+}
+
+.exit-fade {
+  animation-name: fade-exit;
+}
+
+.exit-panel {
+  animation-name: panel-exit;
+}
+
+.exit-notice {
+  animation-name: notice-exit;
+}
+
 @media (prefers-reduced-motion: reduce) {
   #sendly-ui *,
   #sendly-ui *::before,
-  #sendly-ui *::after {
+  #sendly-ui *::after,
+  .exit-ghost {
     transition-duration: 0s !important;
     animation-duration: 0s !important;
   }
