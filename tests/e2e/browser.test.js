@@ -2835,7 +2835,7 @@ test('desktop navigation, inputs and buttons keep Rune highlights and focus ring
     assert.equal(activeNav.index, 'rgb(22, 22, 22)');
     const inactiveNav = await navColors(navCode);
     assert.equal(inactiveNav.label, 'rgb(92, 92, 92)', 'inactive nav label must stay muted');
-    assert.equal(inactiveNav.index, 'rgb(136, 136, 136)', 'inactive nav index must use faint');
+    assert.equal(inactiveNav.index, 'rgb(116, 116, 116)', 'inactive nav index must use faint');
     const codeBox = await locatorBox(navCode);
     await page.mouse.move(codeBox.x + codeBox.width / 2, codeBox.y + codeBox.height / 2);
     await page.waitForTimeout(220);
@@ -2966,6 +2966,40 @@ test('desktop navigation, inputs and buttons keep Rune highlights and focus ring
     assert.equal(toggleFocus.width, '2px');
     assert.equal(toggleFocus.offset, '1px');
     assert.equal(toggleFocus.color, 'rgb(59, 92, 246)');
+
+    await clickRole(page, 'button', 'Создать ссылку');
+    await waitForText(page, 'Выберите файлы');
+    await page.getByRole('button', { name: 'Создать ссылку', exact: true }).first().focus();
+    await page.keyboard.press('Tab');
+    const languageFocus = await page.evaluate(() => {
+      const active = document.activeElement;
+      const style = getComputedStyle(active);
+      return {
+        label: active.getAttribute('aria-label') || '',
+        width: style.outlineWidth,
+        color: style.outlineColor,
+        offset: style.outlineOffset,
+      };
+    });
+    assert.equal(languageFocus.label, 'Language');
+    assert.equal(languageFocus.width, '2px');
+    assert.equal(languageFocus.color, 'rgb(59, 92, 246)');
+    assert.equal(languageFocus.offset, '2px');
+    await page.keyboard.press('Tab');
+    const closeFocus = await page.evaluate(() => {
+      const active = document.activeElement;
+      const style = getComputedStyle(active);
+      return {
+        label: active.getAttribute('aria-label') || '',
+        width: style.outlineWidth,
+        color: style.outlineColor,
+        offset: style.outlineOffset,
+      };
+    });
+    assert.equal(closeFocus.label, 'Закрыть ошибку');
+    assert.equal(closeFocus.width, '2px');
+    assert.equal(closeFocus.color, 'rgb(59, 92, 246)');
+    assert.equal(closeFocus.offset, '1px');
   } finally {
     await context.close();
   }
