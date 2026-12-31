@@ -119,11 +119,14 @@ body {
 
 #sendly-ui *,
 #sendly-ui *::before,
-#sendly-ui *::after {
+#sendly-ui *::after,
+#sendly-exit-layer *,
+#sendly-exit-layer *::before,
+#sendly-exit-layer *::after {
   box-sizing: border-box;
 }
 
-:where(#sendly-ui) button {
+:where(#sendly-ui, #sendly-exit-layer) button {
   margin: 0;
   font: inherit;
   color: inherit;
@@ -134,7 +137,9 @@ body {
 }
 
 #sendly-ui button,
-#sendly-ui input {
+#sendly-ui input,
+#sendly-exit-layer button,
+#sendly-exit-layer input {
   margin: 0;
 }
 
@@ -143,7 +148,8 @@ body {
   cursor: default;
 }
 
-#sendly-ui h2 {
+#sendly-ui h2,
+#sendly-exit-layer h2 {
   margin: 0;
   padding: 0;
 }
@@ -917,8 +923,8 @@ body {
   text-align: left;
 }
 
-.menu-option:hover,
-.menu-option.highlighted {
+.language-menu .menu-option:hover,
+.ttl-menu .menu-option.highlighted {
   background: var(--s-field-hover);
 }
 
@@ -1366,22 +1372,11 @@ body {
   overflow: hidden;
   pointer-events: none;
   z-index: 300;
-}
-
-:where(#sendly-exit-layer) button {
-  margin: 0;
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-}
-
-:where(#sendly-exit-layer) input,
-:where(#sendly-exit-layer) h2 {
-  margin: 0;
-  padding: 0;
+  color: var(--s-ink);
+  font-family: var(--s-font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
 .exit-ghost {

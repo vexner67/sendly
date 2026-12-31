@@ -41,6 +41,7 @@ const NAV_ITEMS = [
 let uiRoot = null;
 let exitLayer = null;
 let lastDesktop = null;
+let lastWidePanel = null;
 let lastScreenKey = null;
 let lastFilesKey = null;
 let lastNoticeKey = null;
@@ -50,6 +51,7 @@ let lastDialogOpen = false;
 let lastRequiredPassword = null;
 let lastStatusKey = null;
 let lastConfigFailed = false;
+let lastInlineErrorKey = null;
 let limits = { maxFiles: 10, maxTotalSize: 104857600, passwordMaxChars: 32, encryption: 'e2ee_aes_256_gcm_v1' };
 const translationCache = new Map();
 
@@ -1579,7 +1581,7 @@ function uploadViewHtml(motion) {
   const passwordLabel = byCode ? 'Пароль (обязательно)' : 'Пароль (необязательно)';
   const overlong = state.upload.password.length > limits.passwordMaxChars;
   const passwordError = overlong
-    ? inlineErrorHtml(`Пароль должен содержать до ${limits.passwordMaxChars} символов`)
+    ? inlineErrorHtml(`Пароль должен содержать до ${limits.passwordMaxChars} символов`, motion.inlineError)
     : '';
   const ttlHtml = ttlFieldHtml(motion);
   const passwordHtml = passwordFieldHtml({
@@ -1616,7 +1618,7 @@ function receiveViewHtml(motion) {
   if (!byCode) {
     const invalid = state.receive.linkInvalid;
     const error = invalid && state.receive.status && state.receive.status.error
-      ? inlineErrorHtml(state.receive.status.text)
+      ? inlineErrorHtml(state.receive.status.text, motion.inlineError)
       : '';
     parts.push(`<div class="card primary-form">
       <div class="form-body">
@@ -1631,11 +1633,11 @@ function receiveViewHtml(motion) {
   } else {
     const codeInvalid = state.receive.codeInvalid;
     const codeError = codeInvalid && state.receive.status && state.receive.status.error
-      ? inlineErrorHtml(state.receive.status.text)
+      ? inlineErrorHtml(state.receive.status.text, motion.inlineError)
       : '';
     const passwordInvalid = state.receive.passwordInvalid;
     const passwordError = passwordInvalid && state.receive.status && state.receive.status.error
-      ? inlineErrorHtml(state.receive.status.text)
+      ? inlineErrorHtml(state.receive.status.text, motion.inlineError)
       : '';
     parts.push(`<div class="card primary-form">
       <div class="form-body">
@@ -1925,11 +1927,12 @@ function restoreFocus(snapshot) {
 }
 
 function uploadPanelVisible() {
+  const widePanel = window.innerWidth > 1020;
   return (
     !state.deleted &&
     !state.share &&
     routeIs('upload', 'upload_code') &&
-    !state.upload.busy &&
+    !(widePanel && state.upload.busy) &&
     state.upload.files.length > 0
   );
 }
@@ -1966,12 +1969,30 @@ function currentVisibleStatusKey() {
   return null;
 }
 
+function currentInlineErrorKey() {
+  if (state.deleted || state.share) return null;
+  if (routeIs('upload', 'upload_code')) {
+    return state.upload.password.length > limits.passwordMaxChars ? 'upload-password' : null;
+  }
+  if (routeIs('receive')) {
+    const visible = state.receive.linkInvalid && state.receive.status && state.receive.status.error;
+    return visible ? `receive-link:${state.receive.status.text}` : null;
+  }
+  if (routeIs('receive_code')) {
+    const error = state.receive.status && state.receive.status.error ? state.receive.status.text : '';
+    if (state.receive.codeInvalid && error) return `receive-code:${error}`;
+    if (state.receive.passwordInvalid && error) return `receive-password:${error}`;
+  }
+  return null;
+}
+
 function nextMotion() {
   const screenKey = currentScreenKey();
   const filesKey = currentFilesKey();
   const noticeKey = currentNoticeKey();
   const requiredNow = state.requiredPassword;
   const statusNow = currentVisibleStatusKey();
+  const inlineErrorNow = currentInlineErrorKey();
   const configFailedNow =
     !state.deleted &&
     !state.share &&
@@ -1990,6 +2011,7 @@ function nextMotion() {
     required: requiredNow !== null && lastRequiredPassword === null,
     status: statusNow !== null && lastStatusKey === null,
     configFailed: configFailedNow && !lastConfigFailed,
+    inlineError: inlineErrorNow !== null && lastInlineErrorKey === null,
   };
   lastScreenKey = screenKey;
   lastFilesKey = filesKey;
@@ -2000,6 +2022,7 @@ function nextMotion() {
   lastRequiredPassword = requiredNow;
   lastStatusKey = statusNow;
   lastConfigFailed = configFailedNow;
+  lastInlineErrorKey = inlineErrorNow;
   return motion;
 }
 
@@ -2008,14 +2031,6 @@ const GHOST_ATTRIBUTES = [
   'role',
   'name',
   'tabindex',
-  'data-sendly-ui',
-  'data-action',
-  'data-field',
-  'data-url',
-  'data-english',
-  'data-index',
-  'data-target',
-  'data-hover-marker',
   'aria-label',
   'aria-labelledby',
   'aria-describedby',
@@ -2043,6 +2058,8 @@ function collectExitCandidates(motion) {
   add('notice', '.error-notice', 'exit-notice');
   add('panel', '.selected-files-panel', 'exit-panel', { skipOnScreenChange: true });
   add('required', '.required-alert', 'exit-fade', { skipOnScreenChange: true });
+  add('inline', '.inline-error', 'exit-fade', { skipOnScreenChange: true });
+  add('configRetry', '.btn[data-action="retry-config"]', 'exit-fade', { skipOnScreenChange: true });
   if (!motion.screen) {
     for (const node of uiRoot.querySelectorAll('.status-box')) {
       add('status', '.status-box', 'exit-fade', { node });
@@ -2053,7 +2070,15 @@ function collectExitCandidates(motion) {
 
 function sanitizeGhost(root) {
   const clean = (element) => {
-    for (const attribute of GHOST_ATTRIBUTES) element.removeAttribute(attribute);
+    for (const attribute of Array.from(element.attributes)) {
+      if (attribute.name.startsWith('data-') || GHOST_ATTRIBUTES.includes(attribute.name)) {
+        element.removeAttribute(attribute.name);
+      }
+    }
+    if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA') {
+      element.removeAttribute('value');
+      element.value = '';
+    }
     element.setAttribute('tabindex', '-1');
     element.classList.remove(
       'screen-enter',
@@ -2118,6 +2143,11 @@ function spawnExitGhosts(exits, motion) {
       spawnGhost(exit);
       continue;
     }
+    if (exit.category === 'inline' || exit.category === 'configRetry') {
+      if (uiRoot.querySelector(exit.selector)) continue;
+      spawnGhost(exit);
+      continue;
+    }
     if (uiRoot.querySelector(exit.selector)) continue;
     spawnGhost(exit);
   }
@@ -2131,6 +2161,7 @@ function render(focusKey = null, focusSnapshot = null) {
   document.title = currentTitle();
   uiRoot.innerHTML = viewHtml(motion);
   lastDesktop = window.innerWidth > 960;
+  lastWidePanel = window.innerWidth > 1020;
   if (focusKey) {
     restoreFocus({ key: focusKey, start: null, end: null });
   } else if (current) {
@@ -2402,7 +2433,9 @@ function handleDrop(event) {
 }
 
 function handleResize() {
-  if ((window.innerWidth > 960) !== lastDesktop) {
+  const desktop = window.innerWidth > 960;
+  const widePanel = window.innerWidth > 1020;
+  if (desktop !== lastDesktop || widePanel !== lastWidePanel) {
     render();
   }
 }
