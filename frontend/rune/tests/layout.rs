@@ -35,6 +35,8 @@ fn narrow_header_controls_match_two_line_menu_metrics() {
     assert_eq!(ui::HEADER_CONTROL_RIGHT_INSET, 12.0);
     assert_eq!(ui::GITHUB_BUTTON_SIZE, 40.0);
     assert_eq!(ui::GITHUB_ICON_SIZE, 24.0);
+    assert_eq!(ui::GITHUB_CORNER_ICON_SIZE, 20.0);
+    assert_eq!(ui::GITHUB_CORNER_INSET, 17.5);
     assert_eq!(ui::HEADER_CONTROL_GAP, 2.0);
     assert_eq!(ui::MENU_LINE_TOP - ui::MENU_LINE_OFFSET, 18.0);
     assert_eq!(ui::MENU_LINE_TOP + ui::MENU_LINE_OFFSET, 25.0);

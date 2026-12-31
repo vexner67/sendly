@@ -95,6 +95,11 @@ test('mobile WebKit loads the fast native DOM interface', async () => {
     );
     assert.equal(await page.locator('[data-sendly-ui]').count(), 1);
     assert.equal(await page.locator('canvas').count(), 0);
+    const brand = await page.locator('.brand-icon').evaluate((node) => ({
+      viewBox: node.getAttribute('viewBox'),
+      red: !!node.querySelector('path[fill="#fd2127"]'),
+    }));
+    assert.deepEqual(brand, { viewBox: '0 0 90 90', red: true });
     assert.equal(requested.some((url) => url.includes('/assets/rune/')), false);
     assert.deepEqual(errors, []);
     await context.close();

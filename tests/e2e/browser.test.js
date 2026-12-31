@@ -1983,6 +1983,30 @@ test('responsive shell aligns navigation, titles, panels and fields including lo
   }
 });
 
+test('desktop page shows the GitHub corner link in the opencode.ai position', async () => {
+  for (const width of [1440, 1920]) {
+    const { context, page } = await newPage({ viewport: { width, height: 1000 } });
+    try {
+      await page.goto(origin);
+      await waitForUploadReady(page);
+      const link = page.getByRole('link', { name: 'Sendly на GitHub', exact: true });
+      assert.equal(await link.count(), 1, 'exactly one GitHub link on the desktop page');
+      assert.equal(await link.getAttribute('href'), 'https://github.com/vexner67/sendly');
+      const github = await roleBox(page, 'link', 'Sendly на GitHub');
+      const expectedRight = Math.max(0, (width - 1728) / 2) + 17.5;
+      assertSameHeight(github, 40, 'desktop GitHub link');
+      assert.ok(Math.abs(github.width - 40) <= 1, `desktop GitHub link width ${github.width}`);
+      assert.ok(
+        Math.abs(github.x - (width - expectedRight - 40)) <= 0.6,
+        `desktop GitHub link x ${github.x} must match the opencode.ai inset`,
+      );
+      assert.ok(Math.abs(github.y - 17.5) <= 0.6, `desktop GitHub link y ${github.y} must match opencode.ai`);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test('narrow header uses a two-line menu toggle and GitHub link', async () => {
   const { context, page } = await newPage({ viewport: { width: 390, height: 900 } });
   try {

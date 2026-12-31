@@ -150,6 +150,23 @@ fn embedded_asset_map_excludes_directories_dot_files_and_matches_frontend() {
 }
 
 #[test]
+fn sendly_brand_mark_and_favicon_use_the_vexner_logo_artwork() {
+    let logo = embedded_text("sendly-logo.svg");
+    assert!(logo.contains("viewBox=\"0 0 90 90\""));
+    assert!(logo.contains("fill=\"currentColor\""));
+    assert!(logo.contains("fill=\"#fd2127\""));
+    assert!(logo.contains("M 81.265 10.427"));
+    let favicon = embedded_text("favicon.svg");
+    assert!(favicon.contains("fill=\"#fefefe\""));
+    assert!(favicon.contains("fill=\"#fd2127\""));
+    assert!(favicon.contains("fill=\"#080808\""));
+    assert!(!favicon.contains("M2 3h20v6H8v4h14v14H2v-6h14v-4H2V3Z"));
+    let ui = embedded_text("ui.js");
+    assert!(ui.contains("viewBox=\"0 0 90 90\""));
+    assert!(ui.contains("fill=\"#fd2127\""));
+}
+
+#[test]
 fn embedded_ui_assets_are_lightweight_native_dom_bundle() {
     let wasm = asset("app_bg.wasm");
     assert!(
