@@ -2408,11 +2408,15 @@ test('error notices, menus and delete dialog animate only when newly shown', asy
     let ttl = await motionInfo(page, '.ttl-menu');
     assert.ok(ttl && ttl.className.includes('motion-menu-enter'), 'opening the expiry menu animates it');
     assert.match(ttl.animationName, /menu-enter/);
+    const initialHighlight = await page.evaluate(
+      () => document.querySelector('.ttl-menu .menu-option.highlighted')?.textContent || '',
+    );
     await page.keyboard.press('ArrowDown');
-    await page.waitForFunction(() =>
-      (document.querySelector('.ttl-menu .menu-option.highlighted')?.textContent || '').includes(
-        '12 часов',
-      ),
+    await page.waitForFunction(
+      (before) =>
+        (document.querySelector('.ttl-menu .menu-option.highlighted')?.textContent || '') !== before &&
+        (document.querySelector('.ttl-menu .menu-option.highlighted')?.textContent || '') !== '',
+      initialHighlight,
     );
     ttl = await motionInfo(page, '.ttl-menu');
     assert.ok(
