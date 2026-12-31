@@ -513,6 +513,20 @@ async function motionFrames(page, selector) {
     return animation ? animation.effect.getKeyframes() : [];
   }, selector);
 }
+async function exitGhosts(page, selector) {
+  return page.evaluate((selector) => {
+    const layer = document.querySelector('#sendly-exit-layer');
+    if (!layer) return [];
+    return [...layer.querySelectorAll(selector)].map((node) => {
+      const style = getComputedStyle(node);
+      return {
+        className: node.className,
+        animationName: style.animationName,
+        animationDuration: style.animationDuration,
+      };
+    });
+  }, selector);
+}
 function assertOpacityFade(frames, label, { allowTransform = false } = {}) {
   assert.ok(frames.length >= 2, `${label} must expose keyframes`);
   const first = frames[0];
@@ -1165,10 +1179,21 @@ test('configuration failure disables upload controls and recovers on retry', asy
     });
     await page.goto(origin);
     await waitForText(page, 'Сервис занят');
+    const configError = await motionInfo(page, '.inline-error');
+    assert.ok(
+      configError && configError.className.includes('motion-fade-enter'),
+      'configuration failure must fade in',
+    );
+    assert.match(configError.animationName, /fade-enter/);
     const picker = page.getByRole('button', { name: 'Выберите файлы или перетащите их сюда', exact: true }).first();
     assert.equal(await picker.isDisabled(), true);
     assert.equal(await page.getByRole('button', { name: 'Создать ссылку', exact: true }).first().isDisabled(), true);
-    await waitForRole(page, 'button', 'Повторить');
+    const retry = await waitForRole(page, 'button', 'Повторить');
+    assert.match(
+      (await computedStyle(retry, ['animationName'])).animationName,
+      /fade-enter/,
+      'configuration retry must fade in',
+    );
     ready = true;
     await clickRole(page, 'button', 'Повторить');
     await waitForUploadReady(page);
@@ -2382,6 +2407,11 @@ test('screen and selected-files transitions animate once without replay while ty
     const screenMs = parseFloat(screen.animationDuration) * 1000;
     assert.ok(screenMs >= 120 && screenMs <= 180, `screen fade ${screenMs}ms must be 120-180ms`);
     assertOpacityFade(await motionFrames(page, '.screen'), 'screen');
+    const exitingScreen = await exitGhosts(page, '.screen');
+    assert.equal(exitingScreen.length, 1, 'previous screen must fade out as an exit ghost');
+    assert.ok(exitingScreen[0].className.includes('exit-screen'));
+    assert.match(exitingScreen[0].animationName, /screen-exit/);
+    assert.ok(Math.abs(parseFloat(exitingScreen[0].animationDuration) - 0.12) < 0.001);
     await waitForMotion(page, '.screen');
     await fillField(page, 'Пароль (обязательно)', 'motion-pass');
     const afterTyping = await motionInfo(page, '.screen');
@@ -2451,15 +2481,35 @@ test('error notices, menus and delete dialog animate only when newly shown', asy
     assert.match(ttl.animationName, /fade-enter/);
     assert.ok(Math.abs(parseFloat(ttl.animationDuration) - 0.18) < 0.001);
     assertOpacityFade(await motionFrames(page, '.ttl-menu'), 'expiry menu');
-    const initialHighlight = await page.evaluate(
-      () => document.querySelector('.ttl-menu .menu-option.highlighted')?.textContent || '',
-    );
+    await page.evaluate(() => {
+      document.querySelector('.ttl-menu').dataset.hoverMarker = 'keep';
+    });
+    const hourOption = page.getByRole('option', { name: '1 час', exact: true }).first();
+    const hourBox = await locatorBox(hourOption);
+    await page.mouse.move(hourBox.x + hourBox.width / 2, hourBox.y + hourBox.height / 2);
+    await page.waitForTimeout(60);
+    const hoverState = await page.evaluate(() => {
+      const menu = document.querySelector('[data-sendly-ui] .ttl-menu');
+      const options = [...menu.querySelectorAll('.menu-option')];
+      return {
+        marker: menu.dataset.hoverMarker,
+        highlighted: options
+          .filter((option) => option.classList.contains('highlighted'))
+          .map((option) => option.getAttribute('aria-label') || option.textContent.trim()),
+        highlightedBackgrounds: options
+          .filter((option) => getComputedStyle(option).backgroundColor === 'rgb(245, 245, 245)')
+          .map((option) => option.getAttribute('aria-label') || option.textContent.trim()),
+      };
+    });
+    assert.equal(hoverState.marker, 'keep', 'hovering must update highlight without re-rendering');
+    assert.deepEqual(hoverState.highlighted, ['1 час'], 'exactly the hovered option stays highlighted');
+    assert.deepEqual(hoverState.highlightedBackgrounds, ['1 час']);
     await page.keyboard.press('ArrowDown');
     await page.waitForFunction(
-      (before) =>
-        (document.querySelector('.ttl-menu .menu-option.highlighted')?.textContent || '') !== before &&
-        (document.querySelector('.ttl-menu .menu-option.highlighted')?.textContent || '') !== '',
-      initialHighlight,
+      () =>
+        (document.querySelector('.ttl-menu .menu-option.highlighted')?.textContent || '').includes(
+          '12 часов',
+        ),
     );
     ttl = await motionInfo(page, '.ttl-menu');
     assert.ok(
@@ -2469,6 +2519,11 @@ test('error notices, menus and delete dialog animate only when newly shown', asy
     assert.equal(ttl.animationName, 'none');
     await page.keyboard.press('Escape');
     await waitForNoRole(page, 'option', '1 час');
+    const ttlExit = await exitGhosts(page, '.ttl-menu');
+    assert.equal(ttlExit.length, 1, 'closed expiry menu must fade out as an exit ghost');
+    assert.ok(ttlExit[0].className.includes('exit-fade'));
+    assert.match(ttlExit[0].animationName, /fade-exit/);
+    assert.ok(Math.abs(parseFloat(ttlExit[0].animationDuration) - 0.12) < 0.001);
 
     await clickRole(page, 'button', 'Language');
     await waitForRole(page, 'option', 'English');
@@ -2481,6 +2536,9 @@ test('error notices, menus and delete dialog animate only when newly shown', asy
     assertOpacityFade(await motionFrames(page, '.language-menu'), 'language menu');
     await page.keyboard.press('Escape');
     await waitForNoRole(page, 'option', 'English');
+    const languageExit = await exitGhosts(page, '.language-menu');
+    assert.equal(languageExit.length, 1, 'closed language menu must fade out as an exit ghost');
+    assert.ok(languageExit[0].className.includes('exit-fade'));
 
     await chooseFiles(page, [fileEntry('notice.txt', Buffer.from('x'))]);
     await waitForText(page, 'notice.txt');
@@ -2496,6 +2554,12 @@ test('error notices, menus and delete dialog animate only when newly shown', asy
     assert.ok(
       noticeFrames[0].transform?.includes('translateY(8px)'),
       `notice must start 8px below, got ${noticeFrames[0].transform}`,
+    );
+    const noticeClose = page.locator('[data-sendly-ui] .error-notice-close');
+    assert.equal(
+      (await computedStyle(noticeClose, ['fontSize'])).fontSize,
+      '13px',
+      'notice close glyph must use the Rune body size',
     );
     await waitForMotion(page, '.error-notice');
     await clickRole(page, 'button', 'Language');
@@ -2537,6 +2601,10 @@ test('delete confirmation fades as one overlay each time it opens', async () => 
     assert.ok(Math.abs(parseFloat(overlay.animationDuration) - 0.18) < 0.001);
     assertOpacityFade(await motionFrames(page, '.dialog-overlay'), 'dialog overlay');
     await page.keyboard.press('Escape');
+    const dialogExit = await exitGhosts(page, '.dialog-overlay');
+    assert.equal(dialogExit.length, 1, 'closed dialog must fade out as an exit ghost');
+    assert.ok(dialogExit[0].className.includes('exit-fade'));
+    assert.match(dialogExit[0].animationName, /fade-exit/);
     await waitForNoRole(page, 'dialog', 'Удалить передачу?');
     await clickRole(page, 'button', 'Удалить');
     await waitForRole(page, 'dialog', 'Удалить передачу?');
@@ -2798,6 +2866,7 @@ test('upload progress status fades once while status text updates stay stable', 
         className: status.className,
         animationName: style.animationName,
         frames: animation ? animation.effect.getKeyframes() : [],
+        panelVisible: Boolean(document.querySelector('[data-sendly-ui] .selected-files-panel')),
       };
     });
     assert.ok(first, 'upload status must render immediately');
@@ -2805,6 +2874,7 @@ test('upload progress status fades once while status text updates stay stable', 
     assert.ok(first.className.includes('motion-fade-enter'), 'upload status must fade in');
     assert.match(first.animationName, /fade-enter/);
     assertOpacityFade(first.frames, 'upload status');
+    assert.equal(first.panelVisible, false, 'selected-files panel hides while upload is busy');
     await waitForText(page, 'Отправка…');
     const updated = await motionInfo(page, '.status-box');
     assert.ok(updated, 'upload status must remain visible while sending');
@@ -2814,6 +2884,106 @@ test('upload progress status fades once while status text updates stay stable', 
     await readShareLink(page);
   } finally {
     release();
+    await context.close();
+  }
+});
+
+test('file download and cancel status boxes fade in and out', async () => {
+  const { context, page } = await newPage({
+    viewport: { width: 1440, height: 1000 },
+    acceptDownloads: true,
+  });
+  try {
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    await chooseFiles(page, [fileEntry('status-file.txt', Buffer.from('file status'))]);
+    await waitForText(page, 'status-file.txt');
+    await submitUpload(page);
+    const link = await readShareLink(page);
+    const id = new URL(link).pathname.split('/').at(-1);
+
+    const recipient = await context.newPage();
+    await recipient.goto(link);
+    await waitForRole(recipient, 'heading', 'Файл готов');
+    const downloadPromise = recipient.waitForEvent('download');
+    await clickRole(recipient, 'button', 'Скачать: status-file.txt');
+    await downloadPromise;
+    await waitForText(recipient, 'Скачивание началось');
+    const readyStatus = await motionInfo(recipient, '.status-box');
+    assert.ok(
+      readyStatus && readyStatus.className.includes('motion-fade-enter'),
+      'download status must fade in',
+    );
+    assert.match(readyStatus.animationName, /fade-enter/);
+    await recipient.close();
+
+    const cancelled = await context.newPage();
+    await cancelled.route(`**/api/v1/files/${id}/download`, async (route) => {
+      await new Promise((done) => setTimeout(done, 1500));
+      return route.continue();
+    });
+    await cancelled.goto(link);
+    await waitForRole(cancelled, 'button', 'Отмена');
+    await clickRole(cancelled, 'button', 'Отмена');
+    await waitForText(cancelled, 'Операция отменена или время ожидания истекло');
+    const cancelStatus = await motionInfo(cancelled, '.status-box');
+    assert.ok(
+      cancelStatus && cancelStatus.className.includes('motion-fade-enter'),
+      'cancel status must fade in',
+    );
+    assert.match(cancelStatus.animationName, /fade-enter/);
+    await clickRole(cancelled, 'button', 'Повторить');
+    const cancelExit = await exitGhosts(cancelled, '.status-box');
+    assert.equal(cancelExit.length, 1, 'cleared file status must fade out as an exit ghost');
+    assert.ok(cancelExit[0].className.includes('exit-fade'));
+    assert.match(cancelExit[0].animationName, /fade-exit/);
+    await cancelled.close();
+  } finally {
+    await context.close();
+  }
+});
+
+test('closing menus, dismissing notices and clearing transient UI fade out', async () => {
+  const { context, page } = await newPage({ viewport: { width: 1440, height: 1000 } });
+  try {
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    await clickRole(page, 'button', 'Создать ссылку');
+    await waitForText(page, 'Выберите файлы');
+    await clickRole(page, 'button', 'Закрыть ошибку');
+    const noticeExit = await exitGhosts(page, '.error-notice');
+    assert.equal(noticeExit.length, 1, 'dismissed notice must fade out as an exit ghost');
+    assert.ok(noticeExit[0].className.includes('exit-notice'));
+    assert.match(noticeExit[0].animationName, /notice-exit/);
+    assert.ok(Math.abs(parseFloat(noticeExit[0].animationDuration) - 0.12) < 0.001);
+
+    await page.goto(`${origin}/#send-code`);
+    await waitForRole(page, 'heading', 'Отправить по коду');
+    await waitForUploadReady(page);
+    await clickRole(page, 'button', 'Создать код');
+    await waitForText(page, 'Заполните это поле');
+    await fillField(page, 'Пароль (обязательно)', 'secret');
+    const requiredExit = await exitGhosts(page, '.required-alert');
+    assert.equal(requiredExit.length, 1, 'cleared required bubble must fade out as a ghost');
+    assert.ok(requiredExit[0].className.includes('exit-fade'));
+    assert.match(requiredExit[0].animationName, /fade-exit/);
+    await waitForTextGone(page, 'Заполните это поле');
+
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    await chooseFiles(page, [fileEntry('last.txt', Buffer.from('x'))]);
+    await waitForText(page, 'last.txt');
+    await waitForMotion(page, '.selected-files-panel');
+    await clickRole(page, 'button', 'Убрать last.txt');
+    const panelExit = await exitGhosts(page, '.selected-files-panel');
+    assert.equal(panelExit.length, 1, 'removed last-file panel must fade out as a ghost');
+    assert.ok(panelExit[0].className.includes('exit-panel'));
+    assert.match(panelExit[0].animationName, /panel-exit/);
+    assert.ok(Math.abs(parseFloat(panelExit[0].animationDuration) - 0.12) < 0.001);
+    await waitForTextGone(page, 'last.txt');
+    await page.waitForTimeout(300);
+    assert.equal((await exitGhosts(page, '*')).length, 0, 'exit ghost layer clears after transitions');
+  } finally {
     await context.close();
   }
 });
