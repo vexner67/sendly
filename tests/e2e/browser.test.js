@@ -1196,6 +1196,9 @@ test('configuration failure disables upload controls and recovers on retry', asy
     );
     ready = true;
     await clickRole(page, 'button', 'Повторить');
+    const configExit = await exitGhosts(page, '.inline-error');
+    assert.equal(configExit.length, 1, 'cleared config error must fade out as a ghost');
+    assert.ok(configExit[0].className.includes('exit-fade'));
     await waitForUploadReady(page);
     const enabled = page.getByRole('button', { name: 'Выберите файлы или перетащите их сюда', exact: true }).first();
     assert.equal(await enabled.isDisabled(), false);
@@ -2511,6 +2514,25 @@ test('error notices, menus and delete dialog animate only when newly shown', asy
           '12 часов',
         ),
     );
+    await page.waitForTimeout(220);
+    const keyboardState = await page.evaluate(() => {
+      const menu = document.querySelector('[data-sendly-ui] .ttl-menu');
+      const options = [...menu.querySelectorAll('.menu-option')];
+      return {
+        highlighted: options
+          .filter((option) => option.classList.contains('highlighted'))
+          .map((option) => option.getAttribute('aria-label') || option.textContent.trim()),
+        highlightedBackgrounds: options
+          .filter((option) => getComputedStyle(option).backgroundColor === 'rgb(245, 245, 245)')
+          .map((option) => option.getAttribute('aria-label') || option.textContent.trim()),
+      };
+    });
+    assert.deepEqual(keyboardState.highlighted, ['12 часов']);
+    assert.deepEqual(
+      keyboardState.highlightedBackgrounds,
+      ['12 часов'],
+      'keyboard selection must not double-highlight the resting pointer option',
+    );
     ttl = await motionInfo(page, '.ttl-menu');
     assert.ok(
       ttl && !ttl.className.includes('motion-fade-enter'),
@@ -2628,6 +2650,11 @@ test('reduced motion disables enter animations and control transitions', async (
     await waitForUploadReady(page);
     await clickRole(page, 'button', 'Отправить по коду');
     await waitForRole(page, 'heading', 'Отправить по коду');
+    assert.equal(
+      (await exitGhosts(page, '.screen')).length,
+      0,
+      'reduced motion must skip exit ghosts',
+    );
     const screen = await motionInfo(page, '.screen');
     assert.ok(screen.className.includes('screen-enter'));
     assert.equal(parseFloat(screen.animationDuration), 0, 'reduced motion must zero screen fade');
@@ -2888,6 +2915,44 @@ test('upload progress status fades once while status text updates stay stable', 
   }
 });
 
+test('narrow upload keeps the selected-files panel visible while busy', async () => {
+  const { context, page } = await newPage({ viewport: { width: 390, height: 900 } });
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  try {
+    await page.route('**/api/v1/files', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      await gate;
+      return route.continue();
+    });
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    await chooseFiles(page, [fileEntry('narrow-busy.txt', Buffer.from('busy'))]);
+    await waitForText(page, 'narrow-busy.txt');
+    const first = await page.evaluate(() => {
+      document.querySelector('[data-sendly-ui] [data-action="submit-upload"]')?.click();
+      return {
+        status: document.querySelector('[data-sendly-ui] .status-box')?.textContent || '',
+        panelVisible: Boolean(document.querySelector('[data-sendly-ui] .selected-files-panel')),
+      };
+    });
+    assert.ok(first.status.includes('Подготовка'), `expected preparation status, got ${first.status}`);
+    assert.equal(first.panelVisible, true, 'narrow selected-files panel must remain during upload');
+    assert.equal(
+      (await exitGhosts(page, '.selected-files-panel')).length,
+      0,
+      'narrow upload must not spawn a panel exit ghost',
+    );
+    release();
+    await readShareLink(page);
+  } finally {
+    release();
+    await context.close();
+  }
+});
+
 test('file download and cancel status boxes fade in and out', async () => {
   const { context, page } = await newPage({
     viewport: { width: 1440, height: 1000 },
@@ -3066,6 +3131,12 @@ test('desktop navigation, inputs and buttons keep Rune highlights and focus ring
     await fillField(page, 'Ссылка на файлы', 'not-a-link');
     await clickRole(page, 'button', 'Продолжить');
     await waitForText(page, 'Вставьте полную ссылку');
+    const linkError = await motionInfo(page, '.inline-error');
+    assert.ok(
+      linkError && linkError.className.includes('motion-fade-enter'),
+      'inline validation error must fade in',
+    );
+    assert.match(linkError.animationName, /fade-enter/);
     const linkBox = await locatorBox(linkField);
     await page.mouse.move(linkBox.x + linkBox.width / 2, linkBox.y + linkBox.height / 2);
     await page.waitForTimeout(220);
@@ -3091,6 +3162,12 @@ test('desktop navigation, inputs and buttons keep Rune highlights and focus ring
       false,
       'blurred invalid input must not keep the focus ring',
     );
+    await fillField(page, 'Ссылка на файлы', '');
+    const linkErrorExit = await exitGhosts(page, '.inline-error');
+    assert.equal(linkErrorExit.length, 1, 'cleared inline error must fade out as a ghost');
+    assert.ok(linkErrorExit[0].className.includes('exit-fade'));
+    assert.match(linkErrorExit[0].animationName, /fade-exit/);
+    await waitForTextGone(page, 'Вставьте полную ссылку');
 
     await page.goto(origin);
     await waitForUploadReady(page);
