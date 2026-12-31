@@ -46,6 +46,8 @@ let lastNoticeKey = null;
 let lastTtlOpen = false;
 let lastLanguageOpen = false;
 let lastDialogOpen = false;
+let lastRequiredPassword = null;
+let lastUploadStatusKey = null;
 let limits = { maxFiles: 10, maxTotalSize: 104857600, passwordMaxChars: 32, encryption: 'e2ee_aes_256_gcm_v1' };
 const translationCache = new Map();
 
@@ -1443,17 +1445,21 @@ function headingHtml(text) {
   return `<h2 class="route-heading">${esc(t(text))}</h2>`;
 }
 
-function statusBoxHtml(message, warning = false) {
-  return `<div class="status-box${warning ? ' warning' : ''}" role="status">${esc(t(message))}</div>`;
+function statusBoxHtml(message, warning = false, enter = false) {
+  const className = `status-box${warning ? ' warning' : ''}${enter ? ' motion-fade-enter' : ''}`;
+  return `<div class="${className}" role="status">${esc(t(message))}</div>`;
 }
 
 function inlineErrorHtml(message) {
   return `<span class="inline-error" role="alert">${esc(t(message))}</span>`;
 }
 
-function requiredAlertHtml(key) {
+function requiredAlertHtml(key, motion) {
   if (state.requiredPassword !== key) return '';
-  return `<span class="required-alert" role="alert">${esc(t('Заполните это поле'))}</span>`;
+  const className = motion && motion.required
+    ? 'required-alert motion-fade-enter'
+    : 'required-alert';
+  return `<span class="${className}" role="alert">${esc(t('Заполните это поле'))}</span>`;
 }
 
 function passwordFieldHtml({
@@ -1466,15 +1472,15 @@ function passwordFieldHtml({
   extraError = '',
   wrapperClass = '',
   autocomplete,
-}) {
+}, motion) {
   const labelText = t(label);
   return `<div class="field password-field ${wrapperClass}">
     <span class="field-label">${esc(labelText)}</span>
     <div class="password-control">
       <input class="text-input" type="${visible ? 'text' : 'password'}" role="textbox" data-field="${key}" aria-label="${esc(labelText)}" aria-placeholder="${esc(PASSWORD_PLACEHOLDER)}" placeholder="${esc(PASSWORD_PLACEHOLDER)}" value="${esc(value)}" aria-invalid="${invalid ? 'true' : 'false'}" autocomplete="${autocomplete}" spellcheck="false" autocapitalize="off" autocorrect="off" ${disabled ? 'disabled' : ''}>
       <button type="button" class="password-toggle" data-action="toggle-password" data-target="${key}" aria-label="${esc(t(visible ? 'Скрыть пароль' : 'Показать пароль'))}" ${disabled ? 'disabled' : ''}><span>${esc(t(visible ? 'Скрыть' : 'Показать'))}</span></button>
+      ${requiredAlertHtml(key, motion)}
     </div>
-    ${requiredAlertHtml(key)}
     ${extraError}
   </div>`;
 }
@@ -1483,7 +1489,7 @@ function ttlFieldHtml(motion) {
   const disabled = !configReady() || state.upload.busy;
   const currentOption = state.ttlOptions.find((option) => option.seconds === state.upload.ttlSeconds);
   const currentLabel = currentOption ? t(currentOption.label) : '';
-  const menuClass = motion.ttl ? 'menu-list ttl-menu motion-menu-enter' : 'menu-list ttl-menu';
+  const menuClass = motion.ttl ? 'menu-list ttl-menu motion-fade-enter' : 'menu-list ttl-menu';
   const menu = state.upload.ttlOpen ? `<div class="ttl-backdrop" data-action="close-ttl"></div><div class="${menuClass}" role="listbox" aria-label="${esc(t('Срок хранения'))}">
     ${state.ttlOptions.map((option, index) => {
       const selected = option.seconds === state.upload.ttlSeconds;
@@ -1559,7 +1565,7 @@ function uploadViewHtml(motion) {
   const title = byCode ? 'Отправить по коду' : 'Отправить по ссылке';
   const parts = [headingHtml(title)];
   if (state.upload.status && !state.upload.status.error) {
-    parts.push(statusBoxHtml(state.upload.status.text));
+    parts.push(statusBoxHtml(state.upload.status.text, false, motion.status));
   }
   if (state.config.state === 'failed') {
     parts.push(inlineErrorHtml(state.config.message));
@@ -1580,10 +1586,9 @@ function uploadViewHtml(motion) {
     visible: state.upload.passwordVisible,
     invalid: overlong,
     disabled,
-    extraError: passwordError,
     wrapperClass: 'upload-password-field',
     autocomplete: 'new-password',
-  });
+  }, motion);
   const submitLabel = byCode ? 'Создать код' : 'Создать ссылку';
   const card = `<div class="card primary-form">
     <div class="form-body">
@@ -1592,6 +1597,7 @@ function uploadViewHtml(motion) {
         ${ttlHtml}
         ${passwordHtml}
       </div>
+      ${passwordError}
     </div>
     <button type="button" class="btn btn-primary" data-action="submit-upload" aria-label="${esc(t(submitLabel))}" ${disabled ? 'disabled' : ''}><span>${esc(t(submitLabel).toUpperCase())}</span></button>
   </div>`;
@@ -1599,7 +1605,7 @@ function uploadViewHtml(motion) {
   return `<div class="stack">${parts.join('')}<div class="upload-layout"><div class="upload-main">${card}</div>${panel}</div></div>`;
 }
 
-function receiveViewHtml() {
+function receiveViewHtml(motion) {
   const byCode = routeIs('receive_code');
   const title = byCode ? 'Получить по коду' : 'Получить по ссылке';
   const parts = [headingHtml(title)];
@@ -1644,7 +1650,7 @@ function receiveViewHtml() {
           disabled,
           extraError: passwordError,
           autocomplete: 'current-password',
-        })}
+        }, motion)}
       </div>
       <button type="button" class="btn btn-primary" data-action="submit-receive-code" aria-label="${esc(t('Продолжить'))}" ${disabled ? 'disabled' : ''}><span>${esc(t('Продолжить').toUpperCase())}</span></button>
     </div>`);
@@ -1653,7 +1659,7 @@ function receiveViewHtml() {
 }
 
 function metadataSummaryHtml(metadata, file) {
-  return `<div class="stack">
+  return `<div class="metadata-summary">
     <span class="section-title">${esc(metadata.name)}</span>
     <span class="body-text">${esc(t('Размер:'))} ${esc(t(formatSize(metadata.size)))}</span>
     <span class="body-text">${esc(t('Срок доступа:'))} ${esc(t(file.expiresLabel))}</span>
@@ -1664,7 +1670,7 @@ function legacyWarningHtml() {
   return statusBoxHtml('Этот файл загружен до перехода на сквозное шифрование. Он расшифровывается сервером.', true);
 }
 
-function fileViewHtml() {
+function fileViewHtml(motion) {
   const file = state.file;
   const parts = [];
   if (file.phase === 'loading') {
@@ -1674,8 +1680,7 @@ function fileViewHtml() {
     parts.push(`<button type="button" class="btn btn-primary" data-action="go-upload" aria-label="${esc(t('На главную'))}"><span>${esc(t('На главную').toUpperCase())}</span></button>`);
   } else if (file.phase === 'e2ee_locked') {
     parts.push(headingHtml('Получение файла'));
-    const error = file.passwordInvalid && file.status && file.status.error ? inlineErrorHtml(file.status.text) : '';
-    parts.push(`<div class="card primary-form">
+    parts.push(`<div class="card">
       ${passwordFieldHtml({
         key: 'file-password',
         label: 'Пароль',
@@ -1683,9 +1688,8 @@ function fileViewHtml() {
         visible: file.passwordVisible,
         invalid: file.passwordInvalid,
         disabled: false,
-        extraError: error,
         autocomplete: 'current-password',
-      })}
+      }, motion)}
       <button type="button" class="btn btn-primary" data-action="submit-file-password" aria-label="${esc(t('Получить'))}"><span>${esc(t('Получить').toUpperCase())}</span></button>
     </div>`);
   } else if (file.phase === 'legacy_locked' || file.phase === 'legacy_ready') {
@@ -1693,20 +1697,17 @@ function fileViewHtml() {
     parts.push(headingHtml(ready ? 'Файл готов' : 'Получение файла'));
     parts.push(legacyWarningHtml());
     if (file.metadata) {
-      parts.push(`<div class="card primary-form">
-        <div class="form-body">
-          ${metadataSummaryHtml(file.metadata, file)}
-          ${ready ? '' : passwordFieldHtml({
-            key: 'file-password',
-            label: 'Пароль',
-            value: file.password,
-            visible: file.passwordVisible,
-            invalid: file.passwordInvalid,
-            disabled: file.busy,
-            extraError: file.passwordInvalid && file.status && file.status.error ? inlineErrorHtml(file.status.text) : '',
-            autocomplete: 'current-password',
-          })}
-        </div>
+      parts.push(`<div class="card">
+        ${metadataSummaryHtml(file.metadata, file)}
+        ${ready ? '' : passwordFieldHtml({
+          key: 'file-password',
+          label: 'Пароль',
+          value: file.password,
+          visible: file.passwordVisible,
+          invalid: file.passwordInvalid,
+          disabled: file.busy,
+          autocomplete: 'current-password',
+        }, motion)}
         ${ready
           ? `<button type="button" class="btn btn-primary" data-action="save-legacy" aria-label="${esc(t('Скачать файл'))}" ${file.busy ? 'disabled' : ''}><span>${esc(t('Скачать файл').toUpperCase())}</span></button>`
           : `<button type="button" class="btn btn-primary" data-action="submit-file-password" aria-label="${esc(t('Получить'))}" ${file.busy ? 'disabled' : ''}><span>${esc(t('Получить').toUpperCase())}</span></button>`}
@@ -1784,7 +1785,7 @@ function shareViewHtml() {
 function deletedViewHtml() {
   return `<div class="stack">
     ${headingHtml('Передача удалена')}
-    <div class="card primary-form">
+    <div class="card">
       <span class="body-text">${esc(t('Ссылка и код получения больше не работают.'))}</span>
       <button type="button" class="btn btn-primary" data-action="go-upload" aria-label="${esc(t('Отправить другие файлы'))}"><span>${esc(t('Отправить другие файлы').toUpperCase())}</span></button>
     </div>
@@ -1794,7 +1795,7 @@ function deletedViewHtml() {
 function notFoundViewHtml() {
   return `<div class="stack">
     ${headingHtml('Страница не найдена')}
-    <div class="card primary-form">
+    <div class="card">
       <span class="body-text">${esc(t('Проверьте адрес ссылки или вернитесь на главную.'))}</span>
       <button type="button" class="btn btn-primary" data-action="go-upload" aria-label="${esc(t('Отправить файлы'))}"><span>${esc(t('Отправить файлы').toUpperCase())}</span></button>
     </div>
@@ -1810,9 +1811,9 @@ function routeContentHtml(motion) {
       return uploadViewHtml(motion);
     case 'receive':
     case 'receive_code':
-      return receiveViewHtml();
+      return receiveViewHtml(motion);
     case 'file':
-      return fileViewHtml();
+      return fileViewHtml(motion);
     default:
       return notFoundViewHtml();
   }
@@ -1849,11 +1850,10 @@ function deleteDialogHtml(motion) {
   const deleting = state.share.deleting;
   const confirmLabel = deleting ? 'Удаление…' : 'Удалить';
   const overlayClass = motion.dialog
-    ? 'dialog-overlay motion-dialog-overlay-enter'
+    ? 'dialog-overlay motion-fade-enter'
     : 'dialog-overlay';
-  const dialogClass = motion.dialog ? 'dialog motion-dialog-enter' : 'dialog';
   return `<div class="${overlayClass}" data-action="dialog-overlay">
-    <div class="${dialogClass}" role="dialog" aria-modal="true" aria-label="${esc(t('Удалить передачу?'))}">
+    <div class="dialog" role="dialog" aria-modal="true" aria-label="${esc(t('Удалить передачу?'))}">
       <span class="section-title">${esc(t('Удалить передачу?'))}</span>
       <span class="body-text">${esc(t('Ссылка или код перестанут работать. Уже скачанные копии останутся у получателей.'))}</span>
       <div class="dialog-actions">
@@ -1874,7 +1874,7 @@ function languageHtml(motion) {
     </button>`;
   }).join('');
   const menuClass = motion.language
-    ? 'menu-list language-menu motion-menu-enter'
+    ? 'menu-list language-menu motion-fade-enter'
     : 'menu-list language-menu';
   return `<div class="language-backdrop" data-action="close-language"></div>${trigger}<div class="${menuClass}" role="listbox" aria-label="Language">${options}</div>`;
 }
@@ -1934,10 +1934,18 @@ function currentNoticeKey() {
   return notice ? notice.text : null;
 }
 
+function currentUploadStatusKey() {
+  if (state.deleted || state.share || !routeIs('upload', 'upload_code')) return null;
+  if (!state.upload.status || state.upload.status.error) return null;
+  return state.upload.status.text;
+}
+
 function nextMotion() {
   const screenKey = currentScreenKey();
   const filesKey = currentFilesKey();
   const noticeKey = currentNoticeKey();
+  const requiredNow = state.requiredPassword;
+  const uploadStatusNow = currentUploadStatusKey();
   const ttlOpen = Boolean(state.upload.ttlOpen);
   const languageOpen = Boolean(state.languageOpen);
   const dialogOpen = Boolean(state.share && state.share.deleteDialog);
@@ -1948,6 +1956,8 @@ function nextMotion() {
     ttl: ttlOpen && !lastTtlOpen,
     language: languageOpen && !lastLanguageOpen,
     dialog: dialogOpen && !lastDialogOpen,
+    required: requiredNow !== null && lastRequiredPassword === null,
+    status: uploadStatusNow !== null && lastUploadStatusKey === null,
   };
   lastScreenKey = screenKey;
   lastFilesKey = filesKey;
@@ -1955,6 +1965,8 @@ function nextMotion() {
   lastTtlOpen = ttlOpen;
   lastLanguageOpen = languageOpen;
   lastDialogOpen = dialogOpen;
+  lastRequiredPassword = requiredNow;
+  lastUploadStatusKey = uploadStatusNow;
   return motion;
 }
 

@@ -36,8 +36,11 @@ Reference: Rune implementation at commit `2637aad`
 - Light menu shadow: `0 0 0 0.5px #0000001f, 0 4px 8px -1px #00000014,
   0 8px 16px 0 #0000000a`; dark menu shadow unchanged.
 - Share command icon colour: `muted` in light mode, `#8f8f8f` in dark mode.
-- Inactive navigation index colour is `faint` (`#888888` light, `#6a6a6a`
-  dark); inactive label is `muted`; active/hover index and label are `ink`.
+- Inactive navigation index colour is `faint` (`#747474` light, `#848484`
+  dark; Rune used `#888888`/`#6a6a6a`, but visible DOM text must meet the
+  project's 4.5:1 contrast gate, so the faint hierarchy is kept while the
+  values are adjusted to 4.5:1+); inactive label is `muted`; active/hover index
+  and label are `ink`.
 - Disabled controls keep their normal colours (no opacity dimming) and show
   the default cursor.
 - Hover/press surfaces:

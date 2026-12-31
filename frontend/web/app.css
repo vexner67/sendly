@@ -6,7 +6,7 @@
   --s-surface-pressed: #eeeeee;
   --s-ink: #161616;
   --s-muted: #5c5c5c;
-  --s-faint: #888888;
+  --s-faint: #747474;
   --s-border: #e0e0e0;
   --s-border-strong: #d2d2d2;
   --s-border-muted: #eeeeee;
@@ -34,8 +34,9 @@
   --s-input-focus: #3b5cf6;
   --s-placeholder: #808080;
   --s-secondary-fill: #ffffff;
+  --s-command-icon: #5c5c5c;
   --s-shadow-field: 0 0 0 0.5px #0000001f, 0 1px 2px -1px #00000014, 0 2px 4px 0 #0000000a;
-  --s-shadow-menu: 0 0 0 0.5px #0000001f, 0 4px 8px -4px #00000014, 0 8px 16px 0 #0000000a;
+  --s-shadow-menu: 0 0 0 0.5px #0000001f, 0 4px 8px -1px #00000014, 0 8px 16px 0 #0000000a;
   --s-font-sans: "Inter", "OpenMono", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --s-font-mono: "OpenMono", "OpenMono Menlo", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
@@ -48,7 +49,7 @@
     --s-surface-pressed: #242424;
     --s-ink: #fafafa;
     --s-muted: #aeaeae;
-    --s-faint: #6a6a6a;
+    --s-faint: #848484;
     --s-border: #2e2e2e;
     --s-border-strong: #4b4b4b;
     --s-border-muted: #242424;
@@ -75,6 +76,7 @@
     --s-input-focus: #6b8fff;
     --s-placeholder: #808080;
     --s-secondary-fill: #111111;
+    --s-command-icon: #8f8f8f;
     --s-shadow-field: 0 -0.5px 0 0 #ffffff0f, 0 0 0 0.5px #ffffff29, 0 1px 2px 0 #0000004d, 0 2px 4px 0 #0000004d;
     --s-shadow-menu: 0 -0.5px 0 0 #ffffff0f, 0 0 0 0.5px #ffffff29, 0 4px 8px 0 #0000004d, 0 8px 16px 0 #0000004d;
   }
@@ -138,8 +140,7 @@ body {
 
 #sendly-ui button:disabled,
 #sendly-ui input:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
+  cursor: default;
 }
 
 #sendly-ui h2 {
@@ -176,8 +177,12 @@ body {
 .desktop-sidebar {
   --page-width: min(100vw, 1728px);
   --sidebar-width: max(244px, calc(24px + (var(--page-width) - 48px - 64px) / 5));
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
   width: var(--sidebar-width);
   flex: 0 0 var(--sidebar-width);
+  height: 100vh;
   min-height: 100vh;
   padding: 24px 16px 24px 24px;
   display: flex;
@@ -302,10 +307,6 @@ body {
   display: block;
 }
 
-.github-link:hover {
-  background: var(--s-surface-hover);
-}
-
 .menu-toggle {
   position: relative;
   width: 44px;
@@ -361,7 +362,12 @@ body {
   line-height: 20px;
   font-weight: 400;
   background: transparent;
-  transition: color 0.15s ease;
+  transition: color 0.15s ease, transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.nav-item:active {
+  transform: scale(0.985);
+  transition-duration: 0.15s, 0.12s;
 }
 
 .nav-item:hover,
@@ -370,7 +376,7 @@ body {
 }
 
 .nav-item .nav-index {
-  color: var(--s-muted);
+  color: var(--s-faint);
   transition: color 0.15s ease;
 }
 
@@ -573,7 +579,7 @@ body {
   opacity: 1;
 }
 
-.text-input:hover:not(:disabled) {
+.text-input:hover:not(:disabled):not(:focus) {
   background: var(--s-input-hover);
 }
 
@@ -582,8 +588,20 @@ body {
   box-shadow: inset 0 0 0 1px var(--s-input-focus), var(--s-shadow-field);
 }
 
+#sendly-ui .text-input:focus-visible {
+  outline: none;
+}
+
 .text-input[aria-invalid="true"] {
   border: 1px solid var(--s-danger-border);
+}
+
+.text-input[aria-invalid="true"]:hover:not(:disabled) {
+  background: var(--s-field-fill);
+}
+
+.text-input[aria-invalid="true"]:focus {
+  background: var(--s-field-fill);
   box-shadow: inset 0 0 0 1px var(--s-danger), var(--s-shadow-field);
 }
 
@@ -613,6 +631,12 @@ body {
   font-size: 12px;
   line-height: 16px;
   font-weight: 500;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.password-toggle:active:not(:disabled) {
+  transform: translateY(-50%) scale(0.985);
+  transition-duration: 0.15s, 0.15s, 0.12s;
 }
 
 .password-toggle:hover:not(:disabled) {
@@ -620,9 +644,11 @@ body {
   color: var(--s-ink);
 }
 
-.password-toggle,
-.github-link,
-.language-trigger,
+#sendly-ui .password-toggle:focus-visible,
+#sendly-ui .error-notice-close:focus-visible {
+  outline-offset: 1px;
+}
+
 .error-notice-close,
 .menu-option {
   transition: background-color 0.15s ease, color 0.15s ease;
@@ -675,7 +701,7 @@ body {
   font-weight: 500;
   letter-spacing: -0.04px;
   text-align: center;
-  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .btn > span {
@@ -691,6 +717,7 @@ body {
 .btn:active:not(:disabled) {
   background: var(--s-surface-pressed);
   transform: scale(0.985);
+  transition-duration: 0.15s, 0.15s, 0.15s, 0.12s;
 }
 
 .btn-primary {
@@ -732,6 +759,11 @@ body {
   border-color: var(--s-danger-border);
 }
 
+.btn-danger:active:not(:disabled) {
+  background: var(--s-danger-surface);
+  border-color: var(--s-danger-border);
+}
+
 .btn-small {
   height: 32px;
   padding: 0 10px;
@@ -753,16 +785,18 @@ body {
   font-size: 13px;
   line-height: 16px;
   font-weight: 500;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .btn-picker:hover:not(:disabled) {
   border-color: var(--s-border-strong);
-  background: var(--s-surface);
+  background: var(--s-surface-hover);
 }
 
 .btn-picker:active:not(:disabled) {
+  background: var(--s-surface-pressed);
   transform: scale(0.985);
+  transition-duration: 0.15s, 0.15s, 0.15s, 0.12s;
 }
 
 .btn-picker.drag-over {
@@ -817,8 +851,8 @@ body {
 }
 
 .combobox:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--s-accent), var(--s-shadow-field);
+  outline: 2px solid var(--s-accent);
+  outline-offset: 2px;
 }
 
 .combobox svg {
@@ -902,8 +936,8 @@ body {
 /* Language picker */
 .language-trigger {
   position: fixed;
-  right: 20px;
-  bottom: 18px;
+  right: 24px;
+  bottom: 20px;
   height: 28px;
   padding: 0 4px;
   display: inline-flex;
@@ -915,11 +949,16 @@ body {
   line-height: 20px;
   background: transparent;
   z-index: 90;
+  transition: color 0.15s ease, transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.language-trigger:hover,
-.language-trigger[aria-expanded="true"] {
+.language-trigger:hover {
   color: var(--s-ink);
+}
+
+.language-trigger:active {
+  transform: scale(0.985);
+  transition-duration: 0.15s, 0.12s;
 }
 
 .language-trigger svg {
@@ -938,8 +977,8 @@ body {
 
 .language-menu {
   position: fixed;
-  right: 20px;
-  bottom: 52px;
+  right: 24px;
+  bottom: 54px;
   z-index: 110;
 }
 
@@ -982,6 +1021,22 @@ body {
   color: var(--s-muted);
 }
 
+.file-row .btn-neutral:hover:not(:disabled) {
+  background: var(--s-surface);
+}
+
+.file-row .btn-neutral:active:not(:disabled) {
+  background: var(--s-surface-pressed);
+}
+
+.metadata-summary {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .share-command {
   width: 100%;
   min-height: 48px;
@@ -994,7 +1049,7 @@ body {
   border: 1px solid var(--s-border);
   background: var(--s-secondary-fill);
   color: var(--s-ink);
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .share-command:hover {
@@ -1003,9 +1058,10 @@ body {
 
 .share-command:active {
   transform: scale(0.985);
+  transition-duration: 0.15s, 0.15s, 0.15s, 0.12s;
 }
 
-.share-command:focus-visible {
+#sendly-ui .share-command:focus-visible {
   outline: 2px solid var(--s-ink);
   outline-offset: 2px;
 }
@@ -1029,7 +1085,8 @@ body {
   align-items: center;
   justify-content: center;
   border-radius: 4px;
-  color: var(--s-muted);
+  color: var(--s-command-icon);
+  transition: color 0.15s ease;
 }
 
 .share-command:hover .share-icon {
@@ -1092,6 +1149,11 @@ body {
 }
 
 .required-alert {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  z-index: 45;
   display: inline-block;
   padding: 6px 10px;
   border-radius: 6px;
@@ -1101,6 +1163,7 @@ body {
   font-family: var(--s-font-sans);
   font-size: 12px;
   line-height: 16px;
+  white-space: nowrap;
 }
 
 .error-notice {
@@ -1185,6 +1248,10 @@ body {
   box-shadow: var(--s-shadow-menu);
 }
 
+.dialog .body-text {
+  color: var(--s-muted);
+}
+
 .dialog-actions {
   width: 100%;
   display: flex;
@@ -1224,34 +1291,12 @@ body {
   }
 }
 
-@keyframes menu-enter {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes dialog-overlay-enter {
+@keyframes fade-enter {
   from {
     opacity: 0;
   }
   to {
     opacity: 1;
-  }
-}
-
-@keyframes dialog-enter {
-  from {
-    opacity: 0;
-    transform: scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
   }
 }
 
@@ -1267,16 +1312,8 @@ body {
   animation: notice-enter 0.18s cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.motion-menu-enter {
-  animation: menu-enter 0.14s cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-.motion-dialog-overlay-enter {
-  animation: dialog-overlay-enter 0.16s ease-out;
-}
-
-.motion-dialog-enter {
-  animation: dialog-enter 0.16s cubic-bezier(0.23, 1, 0.32, 1);
+.motion-fade-enter {
+  animation: fade-enter 0.18s cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

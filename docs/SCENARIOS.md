@@ -18,7 +18,7 @@ real-stack run is `make evaluate` and writes a Markdown report under `docs/perfo
 | S11 | Download streaming | E2EE record download | No staging copy; exact bytes; slot released once | App test + load check |
 | S12 | Performance smoke | 1/8 MiB loopback transfers | Throughput and latency recorded; no regression beyond run variance | Report saved by `make evaluate` |
 | S13 | Mobile native DOM startup | Chromium/WebKit mobile profile with WebGPU, WebGL and JSPI unavailable | Native DOM renders without canvas; Wasm below 2 MiB; all flows and accessibility pass | Backend asset-budget test + browser E2E pass |
-| S14 | Desktop layout and motion parity | Wide desktop upload with selected files, route switch, network error, expiry/language menus, delete dialog, reduced motion | Files card is 240 px right of the form with a 16 px gap and top alignment (stacked at 1020 px and below); keyed enter animations run once and reduced motion zeroes them | Browser E2E pass |
+| S14 | Desktop layout, state and motion parity | Wide desktop upload with selected files, route switch, network error, expiry/language menus, delete dialog, legacy cards, disabled controls, required-password bubble, progress status, reduced motion | Files card is 240 px right of the form with a 16 px gap and top alignment (stacked at 1020 px and below); fixed sidebar, legacy language coordinates, card/metadata spacing, hover/press/focus/disabled states, keyed fades and offsets match the Rune reference; reduced motion zeroes them | Browser E2E pass |
 
 Coverage note: the project-wide 100% line/branch policy is stronger than the current baseline and is
 tracked as a separate blocker; reports must show measured values honestly.
