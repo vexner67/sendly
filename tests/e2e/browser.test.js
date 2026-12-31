@@ -2487,7 +2487,7 @@ test('error notices, menus and delete dialog animate only when newly shown', asy
     const hourOption = page.getByRole('option', { name: '1 час', exact: true }).first();
     const hourBox = await locatorBox(hourOption);
     await page.mouse.move(hourBox.x + hourBox.width / 2, hourBox.y + hourBox.height / 2);
-    await page.waitForTimeout(60);
+    await page.waitForTimeout(220);
     const hoverState = await page.evaluate(() => {
       const menu = document.querySelector('[data-sendly-ui] .ttl-menu');
       const options = [...menu.querySelectorAll('.menu-option')];
