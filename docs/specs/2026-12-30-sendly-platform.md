@@ -5,9 +5,9 @@ Date: 2026-12-30
 ## Product identity
 
 - Name: Sendly. Public origin: `https://sendly.vexner.tech`.
-- Frontend routes: `/` (send by link), `/#send-code` (send by code), `/#receive`
-  (receive by link), `/#receive-code` (receive by code), `/f/<id>` recipient file route,
-  otherwise not found.
+- Frontend SPA sections: send by link, send by code, receive by link, receive by code,
+  switched in state without changing the URL; `/f/<id>` recipient file link, otherwise
+  not found.
 - Frontend package/library: `sendly-web` / `sendly_web`.
 - Backend package/library/binary: `sendly-backend` / `sendly_backend` / `sendly`.
 - Environment variables: `SENDLY_ADDR`, `SENDLY_PUBLIC_URL`, `SENDLY_DATA_DIR`,
@@ -32,13 +32,13 @@ Date: 2026-12-30
   selector (1 hour, 12 hours, 1 day, 3 days, 7 days, 14 days), submit `Создать ссылку`;
   show share link with copy action and feedback, file list, total size, expiry, delete
   dialog (`Удалить передачу?`, `Отмена`, `Удалить`).
-- Send by code (`/#send-code`): same selection; password is required (`Заполните это
+- Send by code: same selection; password is required (`Заполните это
   поле` validation), submit `Создать код`; share view shows 10-character code with copy
   action (`Скопировать код`, `Скопировано`); code conflicts retry once with fresh capsule.
-- Receive by link (`/#receive`): paste full URL and submit `Продолжить`; incomplete link
+- Receive by link: paste full URL and submit `Продолжить`; incomplete link
   shows field error; protected file prompts password (`Получить`); download each file
   or `Скачать все` archive; delete/unavailable states.
-- Receive by code (`/#receive-code`): enter code and password, submit `Продолжить`;
+- Receive by code: enter code and password, submit `Продолжить`;
   invalid code shows `Введите код из 10 символов`; wrong password/code shows
   `Неверный пароль или код получения`; success opens the recovered transfer.
 - Errors: field-specific errors render inline next to fields; general errors render in a

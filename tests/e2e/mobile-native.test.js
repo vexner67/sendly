@@ -112,8 +112,10 @@ test('mobile WebKit loads the fast native DOM interface', async () => {
       name: null,
       textSecurity: 'disc',
     });
-    await page.goto(`${origin}/#receive-code`);
+    await page.getByRole('button', { name: 'Открыть меню', exact: true }).click();
+    await page.getByRole('button', { name: 'Получить по коду', exact: true }).click();
     await page.getByRole('heading', { name: 'Получить по коду', exact: true }).first().waitFor();
+    assert.equal(page.url(), `${origin}/`);
     const labelFonts = await page.evaluate(() => {
       const font = (selector, text) => {
         const node = [...document.querySelectorAll(selector)].find((item) => item.textContent.trim() === text);

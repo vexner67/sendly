@@ -170,6 +170,15 @@ async function submitUpload(page) {
 async function submitUploadCode(page) {
   await clickRole(page, 'button', 'Создать код');
 }
+async function openSection(page, name) {
+  await page.goto(origin);
+  await waitForUploadReady(page);
+  if ((await page.getByRole('button', { name, exact: true }).count()) === 0) {
+    await clickRole(page, 'button', 'Открыть меню');
+  }
+  await clickRole(page, 'button', name);
+  await waitForRole(page, 'heading', name);
+}
 async function shareValue(page, pattern) {
   const text = await a11yText(page);
   const match = text.match(pattern);
@@ -676,8 +685,7 @@ test('protected link upload hides code and QR, password gates recipient, and lin
     await recipient.close();
 
     const receiver = await context.newPage();
-    await receiver.goto(`${origin}/#receive`);
-    await waitForRole(receiver, 'heading', 'Получить по ссылке');
+    await openSection(receiver, 'Получить по ссылке');
     assert.equal(await receiver.title(), 'Получить по ссылке | Sendly');
     assert.equal(await receiver.getByRole('textbox', { name: 'Код получения', exact: true }).count(), 0);
     assert.equal(await receiver.getByRole('textbox', { name: 'Пароль', exact: true }).count(), 0);
@@ -718,8 +726,7 @@ test('code upload requires password, shows code and copy-code, and receive-code 
       });
   });
   try {
-    await page.goto(`${origin}/#send-code`);
-    await waitForRole(page, 'heading', 'Отправить по коду');
+    await openSection(page, 'Отправить по коду');
     await waitForUploadReady(page);
     assert.equal(await page.title(), 'Отправить по коду | Sendly');
     assert.equal(await page.getByRole('textbox', { name: 'Пароль (обязательно)', exact: true }).count(), 1);
@@ -783,8 +790,7 @@ test('code upload requires password, shows code and copy-code, and receive-code 
     }
 
     const recovered = await context.newPage();
-    await recovered.goto(`${origin}/#receive-code`);
-    await waitForRole(recovered, 'heading', 'Получить по коду');
+    await openSection(recovered, 'Получить по коду');
     assert.equal(await recovered.title(), 'Получить по коду | Sendly');
     assert.equal(await recovered.getByRole('textbox', { name: 'Ссылка на файлы', exact: true }).count(), 0);
     await fillField(recovered, 'Код получения', 'abc');
@@ -813,9 +819,7 @@ test('code upload requires password, shows code and copy-code, and receive-code 
     await fillField(recovered, 'Пароль', password);
     await clickRole(recovered, 'button', 'Продолжить');
     await waitForRole(recovered, 'heading', 'Файл готов');
-    const recoveredUrl = new URL(recovered.url());
-    assert.equal(recoveredUrl.pathname, `/f/${id}`);
-    assert.match(recoveredUrl.hash, /^#v=1&p=[A-Za-z0-9_-]+$/);
+    assert.equal(recovered.url(), `${origin}/`);
     assert.equal(await recovered.title(), 'Файл готов | Sendly');
     assert.equal(await recovered.getByRole('textbox', { name: 'Пароль', exact: true }).count(), 0);
     const recoveredDownload = await clickDownload(recovered, 'Скачать: код.bin');
@@ -830,8 +834,7 @@ test('code upload requires password, shows code and copy-code, and receive-code 
       bytes[40] ^= 1;
       await route.fulfill({ json: { capsule: `1.${bytes.toString('base64url')}` } });
     });
-    await corrupted.goto(`${origin}/#receive-code`);
-    await waitForRole(corrupted, 'heading', 'Получить по коду');
+    await openSection(corrupted, 'Получить по коду');
     await fillField(corrupted, 'Код получения', code);
     await fillField(corrupted, 'Пароль', password);
     await clickRole(corrupted, 'button', 'Продолжить');
@@ -986,8 +989,7 @@ test('recovery code conflict retries once with fresh capsule and identical ciphe
       await new Promise((done) => setTimeout(done, 350));
       return route.continue();
     });
-    await page.goto(`${origin}/#send-code`);
-    await waitForRole(page, 'heading', 'Отправить по коду');
+    await openSection(page, 'Отправить по коду');
     await waitForUploadReady(page);
     await chooseFiles(page, [fileEntry('retry.bin', payload)]);
     await waitForText(page, 'retry.bin');
@@ -1001,13 +1003,12 @@ test('recovery code conflict retries once with fresh capsule and identical ciphe
     assert.deepEqual(posts[0].body, posts[1].body);
     assert.match(code, /^[2-9A-HJ-NP-Z]{5}-[2-9A-HJ-NP-Z]{5}$/);
     const recipient = await context.newPage();
-    await recipient.goto(`${origin}/#receive-code`);
-    await waitForRole(recipient, 'heading', 'Получить по коду');
+    await openSection(recipient, 'Получить по коду');
     await fillField(recipient, 'Код получения', code.toLowerCase());
     await fillField(recipient, 'Пароль', 'retry pass');
     await clickRole(recipient, 'button', 'Продолжить');
     await waitForRole(recipient, 'heading', 'Файл готов');
-    assert.match(new URL(recipient.url()).hash, /^#v=1&p=/);
+    assert.equal(recipient.url(), `${origin}/`);
     const download = await clickDownload(recipient, 'Скачать: retry.bin');
     assert.deepEqual(await readFile(await download.path()), payload);
   } finally {
@@ -1407,8 +1408,7 @@ test('navigation away during in-flight code recovery resets receive controls and
   const { context, page } = await newPage({ acceptDownloads: true });
   let releaseRecovery;
   try {
-    await page.goto(`${origin}/#send-code`);
-    await waitForRole(page, 'heading', 'Отправить по коду');
+    await openSection(page, 'Отправить по коду');
     await waitForUploadReady(page);
     await chooseFiles(page, [fileEntry('recover.txt', Buffer.from('recovery navigation'))]);
     await waitForText(page, 'recover.txt');
@@ -1432,8 +1432,7 @@ test('navigation away during in-flight code recovery resets receive controls and
       await gate;
       return route.continue();
     });
-    await page.goto(`${origin}/#receive-code`);
-    await waitForRole(page, 'heading', 'Получить по коду');
+    await openSection(page, 'Получить по коду');
     await fillField(page, 'Код получения', code);
     await fillField(page, 'Пароль', password);
     await clickRole(page, 'button', 'Продолжить');
@@ -1457,15 +1456,36 @@ test('navigation away during in-flight code recovery resets receive controls and
     await staleResponse;
     await page.waitForTimeout(400);
     await waitForRole(page, 'heading', 'Получить по коду');
-    const url = new URL(page.url());
-    assert.equal(url.pathname, '/');
-    assert.equal(url.hash, '#receive-code');
+    assert.equal(page.url(), `${origin}/`);
     assert.equal(await page.getByRole('heading', { name: 'Файл готов', exact: true }).count(), 0);
     assert.equal(await codeInput.isDisabled(), false);
     assert.equal(await passwordInput.isDisabled(), false);
     assert.equal(await submit.isDisabled(), false);
   } finally {
     releaseRecovery?.();
+    await context.close();
+  }
+});
+
+test('state navigation keeps the root URL and ignores legacy hash sections', async () => {
+  const { context, page } = await newPage();
+  try {
+    await page.goto(`${origin}/#send-code`);
+    await waitForRole(page, 'heading', 'Отправить по ссылке');
+    assert.equal(await page.title(), 'Отправить по ссылке | Sendly');
+    await page.goto(origin);
+    await waitForUploadReady(page);
+    for (const name of [
+      'Отправить по коду',
+      'Получить по ссылке',
+      'Получить по коду',
+      'Отправить по ссылке',
+    ]) {
+      await clickRole(page, 'button', name);
+      await waitForRole(page, 'heading', name);
+      assert.equal(page.url(), `${origin}/`);
+    }
+  } finally {
     await context.close();
   }
 });
@@ -2051,8 +2071,7 @@ test('desktop page shows the GitHub corner link in the opencode.ai position', as
 test('receive code password label uses the same font as the code label', async () => {
   const { context, page } = await newPage({ viewport: { width: 1280, height: 1100 } });
   try {
-    await page.goto(`${origin}/#receive-code`);
-    await waitForRole(page, 'heading', 'Получить по коду');
+    await openSection(page, 'Получить по коду');
     await waitForRole(page, 'textbox', 'Код получения');
     const codeLabel = await leafTextStyleOrFail(page, 'Код');
     const passwordLabel = await leafTextStyleOrFail(page, 'Пароль');
@@ -2067,8 +2086,7 @@ test('receive code password label uses the same font as the code label', async (
 test('password fields do not expose credential inputs to browser password managers', async () => {
   const { context, page } = await newPage({ viewport: { width: 1280, height: 1100 } });
   try {
-    await page.goto(`${origin}/#receive-code`);
-    await waitForRole(page, 'heading', 'Получить по коду');
+    await openSection(page, 'Получить по коду');
     await fillField(page, 'Пароль', 'secret-pass');
     const state = await page.evaluate(() => ({
       activeTag: document.activeElement?.tagName,
@@ -2163,8 +2181,7 @@ test('picker label stays inside its control and centers wrapped lines at 320px',
 test('receive password hint fits its input and keeps the explicit label at 320px', async () => {
   const { context, page } = await newPage({ viewport: { width: 320, height: 900 } });
   try {
-    await page.goto(`${origin}/#receive-code`);
-    await waitForRole(page, 'heading', 'Получить по коду');
+    await openSection(page, 'Получить по коду');
     await assertReceiveLabel(page);
     await assertReceiveHint(page);
   } finally {

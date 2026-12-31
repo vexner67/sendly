@@ -32,10 +32,10 @@ const COPY_SVG = '<svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" 
 const CHEVRON_SVG = '<svg aria-hidden="true" focusable="false" viewBox="0 0 8 8" xmlns="http://www.w3.org/2000/svg"><path d="M0 2H8L4 6Z" fill="currentColor"/></svg>';
 
 const NAV_ITEMS = [
-  ['upload', 'Отправить по ссылке', '/'],
-  ['upload_code', 'Отправить по коду', '/#send-code'],
-  ['receive', 'Получить по ссылке', '/#receive'],
-  ['receive_code', 'Получить по коду', '/#receive-code'],
+  ['upload', 'Отправить по ссылке'],
+  ['upload_code', 'Отправить по коду'],
+  ['receive', 'Получить по ссылке'],
+  ['receive_code', 'Получить по коду'],
 ];
 
 let uiRoot = null;
@@ -308,15 +308,8 @@ function resetTransientOperations() {
   state.file.archivePreparing = false;
 }
 
-function applyUrl(url, push = false) {
-  if (push) history.pushState(null, '', url);
-  const parsed = JSON.parse(parseAppUrl(url));
-  if (parsed.route === 'file') {
-    state.languageOpen = false;
-    startFile(parsed.id, parsed.fragment, null);
-    return;
-  }
-  const keepFiles = routeIs('upload', 'upload_code') && (parsed.route === 'upload' || parsed.route === 'upload_code');
+function navigate(route) {
+  const keepFiles = routeIs('upload', 'upload_code') && (route === 'upload' || route === 'upload_code');
   const files = keepFiles ? state.upload.files : [];
   state.upload = newUpload(files);
   state.receive = newReceive();
@@ -332,18 +325,13 @@ function applyUrl(url, push = false) {
   state.share = null;
   state.deleted = false;
   state.file = newFile();
-  state.route = parsed;
-  if (configReady() || parsed.route === 'receive' || parsed.route === 'receive_code' || parsed.route === 'not_found') {
+  state.route = { route };
+  if (configReady() || route === 'receive' || route === 'receive_code') {
     render();
   } else {
     render();
     loadConfig();
   }
-}
-
-function navigate(url) {
-  history.pushState(null, '', url);
-  applyUrl(url, false);
 }
 
 function loadConfig() {
@@ -1278,7 +1266,6 @@ function queueReceiveLink() {
   state.receive.linkInvalid = false;
   state.receive.status = null;
   const [id, fragment] = splitFilePaths(parsed.path);
-  history.pushState(null, '', `/f/${id}${fragment}`);
   startFile(id, fragment, null);
 }
 
@@ -1391,7 +1378,6 @@ function submitReceiveCode() {
       state.receive.passwordInvalid = false;
       state.receive.codeInvalid = false;
       state.receive.status = null;
-      history.replaceState(null, '', `/f/${outcome.id}${outcome.fragment}`);
       startFile(outcome.id, outcome.fragment, pending);
     } else {
       state.receive.passwordInvalid = true;
@@ -1412,10 +1398,10 @@ function brandHtml(mobile) {
 }
 
 function navButtonsHtml(withIndex) {
-  return NAV_ITEMS.map(([route, label, url], index) => {
+  return NAV_ITEMS.map(([route, label], index) => {
     const active = state.route.route === route;
     const indexHtml = withIndex ? `<span class="nav-index" aria-hidden="true">[${index + 1}]</span>` : '';
-    return `<button type="button" class="nav-item${active ? ' active' : ''}" data-action="navigate" data-url="${url}" aria-label="${esc(t(label))}"${active ? ' aria-current="page"' : ''}>${indexHtml}<span class="nav-label">${esc(t(label))}</span></button>`;
+    return `<button type="button" class="nav-item${active ? ' active' : ''}" data-action="navigate" data-route="${route}" aria-label="${esc(t(label))}"${active ? ' aria-current="page"' : ''}>${indexHtml}<span class="nav-label">${esc(t(label))}</span></button>`;
   }).join('');
 }
 
@@ -2233,7 +2219,7 @@ function handleClick(event) {
   switch (action) {
     case 'navigate':
       state.menuOpen = false;
-      navigate(actionEl.getAttribute('data-url'));
+      navigate(actionEl.getAttribute('data-route'));
       break;
     case 'toggle-menu':
       toggleMenu();
@@ -2299,7 +2285,7 @@ function handleClick(event) {
       saveLegacyFile();
       break;
     case 'go-upload':
-      navigate('/');
+      navigate('upload');
       break;
     case 'copy-link':
       if (state.share) copyText(state.share.link, 'copiedLink');
@@ -2485,7 +2471,6 @@ export function start() {
   uiRoot.addEventListener('dragover', handleDragOver);
   uiRoot.addEventListener('dragleave', handleDragLeave);
   uiRoot.addEventListener('drop', handleDrop);
-  window.addEventListener('popstate', () => applyUrl(window.location.href, false));
   window.addEventListener('resize', handleResize);
   initialRoute();
 }

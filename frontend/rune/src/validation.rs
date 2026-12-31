@@ -173,12 +173,7 @@ pub fn parse_app_url(url: &str) -> Route {
         None => return Route::NotFound,
     };
     if path == "/" {
-        return match fragment {
-            "#send-code" => Route::UploadCode,
-            "#receive" => Route::Receive,
-            "#receive-code" => Route::ReceiveCode,
-            _ => Route::Upload,
-        };
+        return Route::Upload;
     }
     if let Some(id) = path.strip_prefix("/f/") {
         if is_file_id(id) {

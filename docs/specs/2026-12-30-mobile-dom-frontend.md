@@ -27,8 +27,9 @@ Date: 2026-12-30
   Wasm initialization, calls the UI module's `start()` function, and removes
   `#boot-status`. Startup failures remain visible in `#boot-status`.
 - `frontend/web/ui.js` owns all UI state and DOM rendering:
-  - routes: `/`, `/#send-code`, `/#receive`, `/#receive-code`, `/f/<id>`, and
-    not-found; `pushState`/`replaceState` and `popstate` keep navigation in sync;
+  - sections: send by link, send by code, receive by link, receive by code,
+    plus `/f/<id>` recipient links and not-found; navigation is state-driven
+    and leaves the browser URL unchanged;
   - upload state (selected files, optional/required password, TTL picker,
     drag/drop, upload/code recovery retry on 409, share/deletion views);
   - receive state (link/code forms, recovery, E2EE password unlock, decrypt,

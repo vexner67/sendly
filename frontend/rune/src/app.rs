@@ -233,20 +233,14 @@ pub fn start() {
     ));
     let handle = app.handle();
     let ready = handle.clone();
-    let app = app
-        .on_ready(move |_| {
-            ready.update(|state, tx| {
-                state.start_initial(tx);
-                tx.animated();
-            });
-        })
-        .on_url_change(on_url_change);
+    let app = app.on_ready(move |_| {
+        ready.update(|state, tx| {
+            state.start_initial(tx);
+            tx.animated();
+        });
+    });
     let init_handle = handle.clone();
     app.init(move || State::new(init_handle)).run();
-}
-
-fn on_url_change(state: &mut State, url: &str, tx: &mut Tx) {
-    state.apply_external_url(url, tx);
 }
 
 impl State {
@@ -386,16 +380,10 @@ impl State {
     }
 
     fn go_upload(&mut self, tx: &mut Tx) {
-        self.navigate("/", tx);
+        self.navigate(Route::Upload, tx);
     }
 
-    fn navigate(&mut self, url: &str, tx: &mut Tx) {
-        let _ = tx.push_url(url);
-        self.apply_external_url(url, tx);
-    }
-
-    fn apply_external_url(&mut self, url: &str, tx: &mut Tx) {
-        let route = validation::parse_app_url(url);
+    fn navigate(&mut self, route: Route, tx: &mut Tx) {
         let keep_files = matches!(self.route, Route::Upload | Route::UploadCode)
             && matches!(route, Route::Upload | Route::UploadCode);
         let files = if keep_files {
@@ -844,7 +832,7 @@ impl State {
                 self.receive.link_invalid = false;
                 self.receive.status = None;
                 let (id, fragment) = split_file_path(&path);
-                self.push_file(id, fragment, tx);
+                self.start_file(id, fragment, None, tx);
             }
             Err(error) => {
                 self.receive.link_invalid = true;
@@ -920,7 +908,7 @@ impl State {
                 self.receive.password_invalid = false;
                 self.receive.code_invalid = false;
                 self.receive.status = None;
-                self.replace_file(id, fragment, Some(password), tx);
+                self.start_file(id, fragment, Some(password), tx);
             }
             Err(message) => {
                 self.receive.password_invalid = true;
@@ -928,24 +916,6 @@ impl State {
                 tx.animated();
             }
         }
-    }
-
-    fn push_file(&mut self, id: String, fragment: String, tx: &mut Tx) {
-        let path = format!("/f/{id}{fragment}");
-        let _ = tx.push_url(&path);
-        self.start_file(id, fragment, None, tx);
-    }
-
-    fn replace_file(
-        &mut self,
-        id: String,
-        fragment: String,
-        pending_password: Option<String>,
-        tx: &mut Tx,
-    ) {
-        let path = format!("/f/{id}{fragment}");
-        let _ = tx.replace_url(&path);
-        self.start_file(id, fragment, pending_password, tx);
     }
 
     fn start_file(
@@ -2180,11 +2150,17 @@ fn sidebar_view(state: &State, width: f32, palette: &Palette) -> El {
         .child(sidebar_nav(state, palette))
 }
 
-const SCREENS: [(&str, &str, &str); 4] = [
-    ("nav-upload", "Отправить по ссылке", "/"),
-    ("nav-upload-code", "Отправить по коду", "/#send-code"),
-    ("nav-receive", "Получить по ссылке", "/#receive"),
-    ("nav-receive-code", "Получить по коду", "/#receive-code"),
+const SCREENS: [(&str, &str, fn() -> Route); 4] = [
+    ("nav-upload", "Отправить по ссылке", || {
+        Route::Upload
+    }),
+    ("nav-upload-code", "Отправить по коду", || Route::UploadCode),
+    ("nav-receive", "Получить по ссылке", || {
+        Route::Receive
+    }),
+    ("nav-receive-code", "Получить по коду", || {
+        Route::ReceiveCode
+    }),
 ];
 
 fn sidebar_nav(state: &State, palette: &Palette) -> El {
@@ -2192,11 +2168,11 @@ fn sidebar_nav(state: &State, palette: &Palette) -> El {
         SCREENS
             .iter()
             .enumerate()
-            .map(|(index, &(key, label, url))| {
-                let active = state.route == validation::parse_app_url(url);
+            .map(|(index, &(key, label, route))| {
+                let active = state.route == route();
                 let item = NavItem::new(key, label, active).desktop(index + 1);
                 desktop_nav_button(item, palette)
-                    .on_press(move |state: &mut State, tx: &mut Tx| state.navigate(url, tx))
+                    .on_press(move |state: &mut State, tx: &mut Tx| state.navigate(route(), tx))
             }),
     )
 }

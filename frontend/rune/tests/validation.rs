@@ -210,9 +210,9 @@ fn expiry_formatting_uses_russian_genitive_months() {
 #[test]
 fn app_url_routing() {
     assert_eq!(parse_app_url("/"), Route::Upload);
-    assert_eq!(parse_app_url("/#send-code"), Route::UploadCode);
-    assert_eq!(parse_app_url("/#receive"), Route::Receive);
-    assert_eq!(parse_app_url("/#receive-code"), Route::ReceiveCode);
+    assert_eq!(parse_app_url("/#send-code"), Route::Upload);
+    assert_eq!(parse_app_url("/#receive"), Route::Upload);
+    assert_eq!(parse_app_url("/#receive-code"), Route::Upload);
     assert_eq!(parse_app_url("/#receive?x=1"), Route::Upload);
     assert_eq!(parse_app_url("/#send-code?x=1"), Route::Upload);
     assert_eq!(parse_app_url("/#receive-code?x=1"), Route::Upload);
@@ -249,15 +249,15 @@ fn app_url_routing() {
     assert_eq!(parse_app_url("https://sendly.example/"), Route::Upload);
     assert_eq!(
         parse_app_url("https://sendly.example/#send-code"),
-        Route::UploadCode
+        Route::Upload
     );
     assert_eq!(
         parse_app_url("https://sendly.example/#receive"),
-        Route::Receive
+        Route::Upload
     );
     assert_eq!(
         parse_app_url("https://sendly.example/#receive-code"),
-        Route::ReceiveCode
+        Route::Upload
     );
     assert_eq!(parse_app_url("https://sendly.example"), Route::Upload);
     assert_eq!(
@@ -269,15 +269,15 @@ fn app_url_routing() {
     );
     assert_eq!(
         parse_app_url("http://localhost:8080/#receive"),
-        Route::Receive
+        Route::Upload
     );
     assert_eq!(
         parse_app_url("http://localhost:8080/#send-code"),
-        Route::UploadCode
+        Route::Upload
     );
     assert_eq!(
         parse_app_url("http://localhost:8080/#receive-code"),
-        Route::ReceiveCode
+        Route::Upload
     );
     for invalid in [
         "",

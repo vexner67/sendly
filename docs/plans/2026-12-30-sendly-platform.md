@@ -29,9 +29,9 @@ product runs at `https://sendly.vexner.tech` on `31.57.28.32`.
 
 ### Interface
 
-1. **Four-route responsive Rune shell** — chosen. `/` sends by link, `/#send-code` sends by
-   code, `/#receive` receives by link and `/#receive-code` receives by code. The shell uses
-   the Sendly logo and favicon, OpenMono Bold and Inter Text typography, revised tokens,
+1. **Four-section responsive SPA shell** — chosen. Send by link, send by code, receive by
+   link and receive by code switch through application state without URL routing. The shell
+   uses the Sendly logo and favicon, OpenMono Bold and Inter Text typography, revised tokens,
    shadows, a Russian/English language switch and the tested code-based transfer flow
    backed by a password-encrypted recovery capsule.
 2. **Single-page link-only form** — rejected: hides the short-code flow and the language

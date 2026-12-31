@@ -64,8 +64,8 @@ populated from tracked files only with `git archive`; secrets are never committe
 
    - `GET https://sendly.vexner.tech/readyz` -> 200 `{"status":"ok"}`;
    - `GET /api/v1/config` reports `encryption: e2ee_aes_256_gcm_v1`;
-   - `GET /` returns the Sendly HTML with `Cache-Control: no-store`, the four routes
-     `/`, `/#send-code`, `/#receive`, `/#receive-code` load without a visible QR flow,
+   - `GET /` returns the Sendly HTML with `Cache-Control: no-store`, the four SPA
+     sections switch in state without changing the URL and load without a visible QR flow,
      and `/assets/app_bg.wasm` is a native-DOM core under 2 MiB with no Rune snippets;
    - an E2EE upload (magic `SDENC001`, header `X-Sendly-Encryption`), metadata read,
      byte-exact download, short-code capsule retrieval and deletion succeed and cleanup
