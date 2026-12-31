@@ -39,7 +39,19 @@ const NAV_ITEMS = [
 ];
 
 let uiRoot = null;
+let exitLayer = null;
 let lastDesktop = null;
+let lastWidePanel = null;
+let lastScreenKey = null;
+let lastFilesKey = null;
+let lastNoticeKey = null;
+let lastTtlOpen = false;
+let lastLanguageOpen = false;
+let lastDialogOpen = false;
+let lastRequiredPassword = null;
+let lastStatusKey = null;
+let lastConfigFailed = false;
+let lastInlineErrorKey = null;
 let limits = { maxFiles: 10, maxTotalSize: 104857600, passwordMaxChars: 32, encryption: 'e2ee_aes_256_gcm_v1' };
 const translationCache = new Map();
 
@@ -1437,17 +1449,21 @@ function headingHtml(text) {
   return `<h2 class="route-heading">${esc(t(text))}</h2>`;
 }
 
-function statusBoxHtml(message, warning = false) {
-  return `<div class="status-box${warning ? ' warning' : ''}" role="status">${esc(t(message))}</div>`;
+function statusBoxHtml(message, warning = false, enter = false) {
+  const className = `status-box${warning ? ' warning' : ''}${enter ? ' motion-fade-enter' : ''}`;
+  return `<div class="${className}" role="status">${esc(t(message))}</div>`;
 }
 
-function inlineErrorHtml(message) {
-  return `<span class="inline-error" role="alert">${esc(t(message))}</span>`;
+function inlineErrorHtml(message, enter = false) {
+  return `<span class="inline-error${enter ? ' motion-fade-enter' : ''}" role="alert">${esc(t(message))}</span>`;
 }
 
-function requiredAlertHtml(key) {
+function requiredAlertHtml(key, motion) {
   if (state.requiredPassword !== key) return '';
-  return `<span class="required-alert" role="alert">${esc(t('Заполните это поле'))}</span>`;
+  const className = motion && motion.required
+    ? 'required-alert motion-fade-enter'
+    : 'required-alert';
+  return `<span class="${className}" role="alert">${esc(t('Заполните это поле'))}</span>`;
 }
 
 function passwordFieldHtml({
@@ -1460,24 +1476,25 @@ function passwordFieldHtml({
   extraError = '',
   wrapperClass = '',
   autocomplete,
-}) {
+}, motion) {
   const labelText = t(label);
   return `<div class="field password-field ${wrapperClass}">
     <span class="field-label">${esc(labelText)}</span>
     <div class="password-control">
       <input class="text-input" type="${visible ? 'text' : 'password'}" role="textbox" data-field="${key}" aria-label="${esc(labelText)}" aria-placeholder="${esc(PASSWORD_PLACEHOLDER)}" placeholder="${esc(PASSWORD_PLACEHOLDER)}" value="${esc(value)}" aria-invalid="${invalid ? 'true' : 'false'}" autocomplete="${autocomplete}" spellcheck="false" autocapitalize="off" autocorrect="off" ${disabled ? 'disabled' : ''}>
       <button type="button" class="password-toggle" data-action="toggle-password" data-target="${key}" aria-label="${esc(t(visible ? 'Скрыть пароль' : 'Показать пароль'))}" ${disabled ? 'disabled' : ''}><span>${esc(t(visible ? 'Скрыть' : 'Показать'))}</span></button>
+      ${requiredAlertHtml(key, motion)}
     </div>
-    ${requiredAlertHtml(key)}
     ${extraError}
   </div>`;
 }
 
-function ttlFieldHtml() {
+function ttlFieldHtml(motion) {
   const disabled = !configReady() || state.upload.busy;
   const currentOption = state.ttlOptions.find((option) => option.seconds === state.upload.ttlSeconds);
   const currentLabel = currentOption ? t(currentOption.label) : '';
-  const menu = state.upload.ttlOpen ? `<div class="ttl-backdrop" data-action="close-ttl"></div><div class="menu-list ttl-menu" role="listbox" aria-label="${esc(t('Срок хранения'))}">
+  const menuClass = motion.ttl ? 'menu-list ttl-menu motion-fade-enter' : 'menu-list ttl-menu';
+  const menu = state.upload.ttlOpen ? `<div class="ttl-backdrop" data-action="close-ttl"></div><div class="${menuClass}" role="listbox" aria-label="${esc(t('Срок хранения'))}">
     ${state.ttlOptions.map((option, index) => {
       const selected = option.seconds === state.upload.ttlSeconds;
       const highlighted = index === state.upload.ttlHighlight;
@@ -1534,35 +1551,39 @@ function fileRowHtml(file, index, disabled) {
   </div>`;
 }
 
-function selectedFilesHtml() {
+function selectedFilesHtml(motion) {
   const files = state.upload.files;
   const total = files.reduce((sum, file) => sum + file.size, 0);
-  return `<div class="card">
+  const panelClass = motion.files
+    ? 'card selected-files-panel motion-panel-enter'
+    : 'card selected-files-panel';
+  return `<div class="${panelClass}">
     <span class="section-title">${esc(t('Файлы'))}</span>
     <span class="muted-text">${esc(t('Всего:'))} ${esc(t(formatSize(total)))}</span>
     ${files.map((file, index) => fileRowHtml(file, index, state.upload.busy)).join('')}
   </div>`;
 }
 
-function uploadViewHtml() {
+function uploadViewHtml(motion) {
   const byCode = routeIs('upload_code');
   const title = byCode ? 'Отправить по коду' : 'Отправить по ссылке';
   const parts = [headingHtml(title)];
   if (state.upload.status && !state.upload.status.error) {
-    parts.push(statusBoxHtml(state.upload.status.text));
+    parts.push(statusBoxHtml(state.upload.status.text, false, motion.status));
   }
   if (state.config.state === 'failed') {
-    parts.push(inlineErrorHtml(state.config.message));
-    parts.push(`<button type="button" class="btn btn-secondary" data-action="retry-config" aria-label="${esc(t('Повторить'))}"><span>${esc(t('Повторить').toUpperCase())}</span></button>`);
+    parts.push(inlineErrorHtml(state.config.message, motion.configFailed));
+    const retryClass = motion.configFailed ? 'btn btn-secondary motion-fade-enter' : 'btn btn-secondary';
+    parts.push(`<button type="button" class="${retryClass}" data-action="retry-config" aria-label="${esc(t('Повторить'))}"><span>${esc(t('Повторить').toUpperCase())}</span></button>`);
   }
   const ready = configReady();
   const disabled = !ready || state.upload.busy;
   const passwordLabel = byCode ? 'Пароль (обязательно)' : 'Пароль (необязательно)';
   const overlong = state.upload.password.length > limits.passwordMaxChars;
   const passwordError = overlong
-    ? inlineErrorHtml(`Пароль должен содержать до ${limits.passwordMaxChars} символов`)
+    ? inlineErrorHtml(`Пароль должен содержать до ${limits.passwordMaxChars} символов`, motion.inlineError)
     : '';
-  const ttlHtml = ttlFieldHtml();
+  const ttlHtml = ttlFieldHtml(motion);
   const passwordHtml = passwordFieldHtml({
     key: 'upload-password',
     label: passwordLabel,
@@ -1570,10 +1591,9 @@ function uploadViewHtml() {
     visible: state.upload.passwordVisible,
     invalid: overlong,
     disabled,
-    extraError: passwordError,
     wrapperClass: 'upload-password-field',
     autocomplete: 'new-password',
-  });
+  }, motion);
   const submitLabel = byCode ? 'Создать код' : 'Создать ссылку';
   const card = `<div class="card primary-form">
     <div class="form-body">
@@ -1582,15 +1602,15 @@ function uploadViewHtml() {
         ${ttlHtml}
         ${passwordHtml}
       </div>
+      ${passwordError}
     </div>
     <button type="button" class="btn btn-primary" data-action="submit-upload" aria-label="${esc(t(submitLabel))}" ${disabled ? 'disabled' : ''}><span>${esc(t(submitLabel).toUpperCase())}</span></button>
   </div>`;
-  parts.push(card);
-  if (state.upload.files.length > 0) parts.push(selectedFilesHtml());
-  return `<div class="stack">${parts.join('')}</div>`;
+  const panel = uploadPanelVisible() ? selectedFilesHtml(motion) : '';
+  return `<div class="stack">${parts.join('')}<div class="upload-layout"><div class="upload-main">${card}</div>${panel}</div></div>`;
 }
 
-function receiveViewHtml() {
+function receiveViewHtml(motion) {
   const byCode = routeIs('receive_code');
   const title = byCode ? 'Получить по коду' : 'Получить по ссылке';
   const parts = [headingHtml(title)];
@@ -1598,7 +1618,7 @@ function receiveViewHtml() {
   if (!byCode) {
     const invalid = state.receive.linkInvalid;
     const error = invalid && state.receive.status && state.receive.status.error
-      ? inlineErrorHtml(state.receive.status.text)
+      ? inlineErrorHtml(state.receive.status.text, motion.inlineError)
       : '';
     parts.push(`<div class="card primary-form">
       <div class="form-body">
@@ -1613,11 +1633,11 @@ function receiveViewHtml() {
   } else {
     const codeInvalid = state.receive.codeInvalid;
     const codeError = codeInvalid && state.receive.status && state.receive.status.error
-      ? inlineErrorHtml(state.receive.status.text)
+      ? inlineErrorHtml(state.receive.status.text, motion.inlineError)
       : '';
     const passwordInvalid = state.receive.passwordInvalid;
     const passwordError = passwordInvalid && state.receive.status && state.receive.status.error
-      ? inlineErrorHtml(state.receive.status.text)
+      ? inlineErrorHtml(state.receive.status.text, motion.inlineError)
       : '';
     parts.push(`<div class="card primary-form">
       <div class="form-body">
@@ -1635,7 +1655,7 @@ function receiveViewHtml() {
           disabled,
           extraError: passwordError,
           autocomplete: 'current-password',
-        })}
+        }, motion)}
       </div>
       <button type="button" class="btn btn-primary" data-action="submit-receive-code" aria-label="${esc(t('Продолжить'))}" ${disabled ? 'disabled' : ''}><span>${esc(t('Продолжить').toUpperCase())}</span></button>
     </div>`);
@@ -1644,7 +1664,7 @@ function receiveViewHtml() {
 }
 
 function metadataSummaryHtml(metadata, file) {
-  return `<div class="stack">
+  return `<div class="metadata-summary">
     <span class="section-title">${esc(metadata.name)}</span>
     <span class="body-text">${esc(t('Размер:'))} ${esc(t(formatSize(metadata.size)))}</span>
     <span class="body-text">${esc(t('Срок доступа:'))} ${esc(t(file.expiresLabel))}</span>
@@ -1655,7 +1675,7 @@ function legacyWarningHtml() {
   return statusBoxHtml('Этот файл загружен до перехода на сквозное шифрование. Он расшифровывается сервером.', true);
 }
 
-function fileViewHtml() {
+function fileViewHtml(motion) {
   const file = state.file;
   const parts = [];
   if (file.phase === 'loading') {
@@ -1665,8 +1685,7 @@ function fileViewHtml() {
     parts.push(`<button type="button" class="btn btn-primary" data-action="go-upload" aria-label="${esc(t('На главную'))}"><span>${esc(t('На главную').toUpperCase())}</span></button>`);
   } else if (file.phase === 'e2ee_locked') {
     parts.push(headingHtml('Получение файла'));
-    const error = file.passwordInvalid && file.status && file.status.error ? inlineErrorHtml(file.status.text) : '';
-    parts.push(`<div class="card primary-form">
+    parts.push(`<div class="card">
       ${passwordFieldHtml({
         key: 'file-password',
         label: 'Пароль',
@@ -1674,9 +1693,8 @@ function fileViewHtml() {
         visible: file.passwordVisible,
         invalid: file.passwordInvalid,
         disabled: false,
-        extraError: error,
         autocomplete: 'current-password',
-      })}
+      }, motion)}
       <button type="button" class="btn btn-primary" data-action="submit-file-password" aria-label="${esc(t('Получить'))}"><span>${esc(t('Получить').toUpperCase())}</span></button>
     </div>`);
   } else if (file.phase === 'legacy_locked' || file.phase === 'legacy_ready') {
@@ -1684,26 +1702,25 @@ function fileViewHtml() {
     parts.push(headingHtml(ready ? 'Файл готов' : 'Получение файла'));
     parts.push(legacyWarningHtml());
     if (file.metadata) {
-      parts.push(`<div class="card primary-form">
-        <div class="form-body">
-          ${metadataSummaryHtml(file.metadata, file)}
-          ${ready ? '' : passwordFieldHtml({
-            key: 'file-password',
-            label: 'Пароль',
-            value: file.password,
-            visible: file.passwordVisible,
-            invalid: file.passwordInvalid,
-            disabled: file.busy,
-            extraError: file.passwordInvalid && file.status && file.status.error ? inlineErrorHtml(file.status.text) : '',
-            autocomplete: 'current-password',
-          })}
-        </div>
+      parts.push(`<div class="card">
+        ${metadataSummaryHtml(file.metadata, file)}
+        ${ready ? '' : passwordFieldHtml({
+          key: 'file-password',
+          label: 'Пароль',
+          value: file.password,
+          visible: file.passwordVisible,
+          invalid: file.passwordInvalid,
+          disabled: file.busy,
+          autocomplete: 'current-password',
+        }, motion)}
         ${ready
           ? `<button type="button" class="btn btn-primary" data-action="save-legacy" aria-label="${esc(t('Скачать файл'))}" ${file.busy ? 'disabled' : ''}><span>${esc(t('Скачать файл').toUpperCase())}</span></button>`
           : `<button type="button" class="btn btn-primary" data-action="submit-file-password" aria-label="${esc(t('Получить'))}" ${file.busy ? 'disabled' : ''}><span>${esc(t('Получить').toUpperCase())}</span></button>`}
       </div>`);
     }
-    if (ready && file.status && !file.status.error) parts.push(statusBoxHtml(file.status.text));
+    if (ready && file.status && !file.status.error) {
+      parts.push(statusBoxHtml(file.status.text, false, motion.status));
+    }
   } else if (file.phase === 'working') {
     parts.push(headingHtml('Получение файла'));
     parts.push(`<button type="button" class="btn btn-secondary" data-action="cancel-file" aria-label="${esc(t('Отмена'))}"><span>${esc(t('Отмена').toUpperCase())}</span></button>`);
@@ -1725,10 +1742,14 @@ function fileViewHtml() {
       ${file.files.length > 1 ? `<button type="button" class="btn btn-primary ready-archive" data-action="save-archive" aria-label="${esc(t('Скачать все'))}" ${file.archivePreparing ? 'disabled' : ''}><span>${esc(t('Скачать все').toUpperCase())}</span></button>` : ''}
     </div>`;
     parts.push(`<div class="card">${header}${fileRows}</div>`);
-    if (file.status && !file.status.error) parts.push(statusBoxHtml(file.status.text));
+    if (file.status && !file.status.error) {
+      parts.push(statusBoxHtml(file.status.text, false, motion.status));
+    }
   } else if (file.phase === 'error') {
     parts.push(headingHtml('Не удалось открыть файл'));
-    if (file.status && !file.status.error) parts.push(statusBoxHtml(file.status.text));
+    if (file.status && !file.status.error) {
+      parts.push(statusBoxHtml(file.status.text, false, motion.status));
+    }
     parts.push(`<button type="button" class="btn btn-primary" data-action="retry-file" aria-label="${esc(t('Повторить'))}"><span>${esc(t('Повторить').toUpperCase())}</span></button>`);
   }
   return `<div class="stack">${parts.join('')}</div>`;
@@ -1775,7 +1796,7 @@ function shareViewHtml() {
 function deletedViewHtml() {
   return `<div class="stack">
     ${headingHtml('Передача удалена')}
-    <div class="card primary-form">
+    <div class="card">
       <span class="body-text">${esc(t('Ссылка и код получения больше не работают.'))}</span>
       <button type="button" class="btn btn-primary" data-action="go-upload" aria-label="${esc(t('Отправить другие файлы'))}"><span>${esc(t('Отправить другие файлы').toUpperCase())}</span></button>
     </div>
@@ -1785,25 +1806,25 @@ function deletedViewHtml() {
 function notFoundViewHtml() {
   return `<div class="stack">
     ${headingHtml('Страница не найдена')}
-    <div class="card primary-form">
+    <div class="card">
       <span class="body-text">${esc(t('Проверьте адрес ссылки или вернитесь на главную.'))}</span>
       <button type="button" class="btn btn-primary" data-action="go-upload" aria-label="${esc(t('Отправить файлы'))}"><span>${esc(t('Отправить файлы').toUpperCase())}</span></button>
     </div>
   </div>`;
 }
 
-function routeContentHtml() {
+function routeContentHtml(motion) {
   if (state.deleted) return deletedViewHtml();
   if (state.share) return shareViewHtml();
   switch (state.route.route) {
     case 'upload':
     case 'upload_code':
-      return uploadViewHtml();
+      return uploadViewHtml(motion);
     case 'receive':
     case 'receive_code':
-      return receiveViewHtml();
+      return receiveViewHtml(motion);
     case 'file':
-      return fileViewHtml();
+      return fileViewHtml(motion);
     default:
       return notFoundViewHtml();
   }
@@ -1824,21 +1845,25 @@ function errorNoticeStatus() {
   return null;
 }
 
-function errorNoticeHtml() {
+function errorNoticeHtml(motion) {
   const notice = errorNoticeStatus();
   if (!notice) return '';
-  return `<div class="error-notice" role="alert">
+  const noticeClass = motion.notice ? 'error-notice motion-notice-enter' : 'error-notice';
+  return `<div class="${noticeClass}" role="alert">
     <span class="error-notice-icon" aria-hidden="true">!</span>
     <span class="error-notice-text">${esc(t(notice.text))}</span>
     <button type="button" class="error-notice-close" data-action="dismiss-error" aria-label="${esc(t('Закрыть ошибку'))}"><span aria-hidden="true">×</span></button>
   </div>`;
 }
 
-function deleteDialogHtml() {
+function deleteDialogHtml(motion) {
   if (!state.share || !state.share.deleteDialog) return '';
   const deleting = state.share.deleting;
   const confirmLabel = deleting ? 'Удаление…' : 'Удалить';
-  return `<div class="dialog-overlay" data-action="dialog-overlay">
+  const overlayClass = motion.dialog
+    ? 'dialog-overlay motion-fade-enter'
+    : 'dialog-overlay';
+  return `<div class="${overlayClass}" data-action="dialog-overlay">
     <div class="dialog" role="dialog" aria-modal="true" aria-label="${esc(t('Удалить передачу?'))}">
       <span class="section-title">${esc(t('Удалить передачу?'))}</span>
       <span class="body-text">${esc(t('Ссылка или код перестанут работать. Уже скачанные копии останутся у получателей.'))}</span>
@@ -1850,7 +1875,7 @@ function deleteDialogHtml() {
   </div>`;
 }
 
-function languageHtml() {
+function languageHtml(motion) {
   const trigger = `<button type="button" class="language-trigger" data-field="language" data-action="toggle-language" aria-label="Language" aria-expanded="${state.languageOpen ? 'true' : 'false'}"><span>${esc(state.english ? 'English' : 'Русский')}</span>${CHEVRON_SVG}</button>`;
   if (!state.languageOpen) return trigger;
   const options = [[false, 'Русский'], [true, 'English']].map(([english, label]) => {
@@ -1859,16 +1884,20 @@ function languageHtml() {
       <span>${esc(t(label))}</span>${selected ? `<span class="check-icon">${CHECK_SVG}</span>` : ''}
     </button>`;
   }).join('');
-  return `<div class="language-backdrop" data-action="close-language"></div>${trigger}<div class="menu-list language-menu" role="listbox" aria-label="Language">${options}</div>`;
+  const menuClass = motion.language
+    ? 'menu-list language-menu motion-fade-enter'
+    : 'menu-list language-menu';
+  return `<div class="language-backdrop" data-action="close-language"></div>${trigger}<div class="${menuClass}" role="listbox" aria-label="Language">${options}</div>`;
 }
 
-function viewHtml() {
+function viewHtml(motion) {
   const desktop = window.innerWidth > 960;
-  const content = routeContentHtml();
+  const content = routeContentHtml(motion);
+  const screenClass = motion.screen ? 'screen screen-enter' : 'screen';
   const shell = desktop
-    ? `<div class="desktop-page">${sidebarHtml()}<main class="desktop-content"><div class="content-inner">${content}</div></main><div class="desktop-spacer"></div></div>`
-    : `<div class="mobile-shell">${mobileHeaderHtml()}<main class="mobile-content">${content}</main></div>`;
-  return `${shell}${languageHtml()}${deleteDialogHtml()}${errorNoticeHtml()}`;
+    ? `<div class="desktop-page">${sidebarHtml()}<main class="desktop-content"><div class="content-inner"><div class="${screenClass}">${content}</div></div></main><div class="desktop-spacer"></div></div>`
+    : `<div class="mobile-shell">${mobileHeaderHtml()}<main class="mobile-content"><div class="${screenClass}">${content}</div></main></div>`;
+  return `${shell}${languageHtml(motion)}${deleteDialogHtml(motion)}${errorNoticeHtml(motion)}`;
 }
 
 function captureFocus() {
@@ -1897,17 +1926,248 @@ function restoreFocus(snapshot) {
   }
 }
 
+function uploadPanelVisible() {
+  const widePanel = window.innerWidth > 1020;
+  return (
+    !state.deleted &&
+    !state.share &&
+    routeIs('upload', 'upload_code') &&
+    !(widePanel && state.upload.busy) &&
+    state.upload.files.length > 0
+  );
+}
+
+function currentScreenKey() {
+  if (state.deleted) return 'deleted';
+  return `${state.route.route}:${state.share ? 'share' : 'page'}`;
+}
+
+function currentFilesKey() {
+  if (!uploadPanelVisible()) return null;
+  return state.upload.files.map((file) => `${file.name}\u0000${file.size}`).join('\u0001');
+}
+
+function currentNoticeKey() {
+  const notice = errorNoticeStatus();
+  return notice ? notice.text : null;
+}
+
+function currentVisibleStatusKey() {
+  if (state.deleted || state.share) return null;
+  if (routeIs('upload', 'upload_code')) {
+    if (!state.upload.status || state.upload.status.error) return null;
+    return `upload:${state.upload.status.text}`;
+  }
+  if (state.route.route === 'file') {
+    const status = state.file.status;
+    if (!status || status.error) return null;
+    const phase = state.file.phase;
+    if (phase === 'legacy_ready' || phase === 'ready' || phase === 'error') {
+      return `file:${phase}:${status.text}`;
+    }
+  }
+  return null;
+}
+
+function currentInlineErrorKey() {
+  if (state.deleted || state.share) return null;
+  if (routeIs('upload', 'upload_code')) {
+    return state.upload.password.length > limits.passwordMaxChars ? 'upload-password' : null;
+  }
+  if (routeIs('receive')) {
+    const visible = state.receive.linkInvalid && state.receive.status && state.receive.status.error;
+    return visible ? `receive-link:${state.receive.status.text}` : null;
+  }
+  if (routeIs('receive_code')) {
+    const error = state.receive.status && state.receive.status.error ? state.receive.status.text : '';
+    if (state.receive.codeInvalid && error) return `receive-code:${error}`;
+    if (state.receive.passwordInvalid && error) return `receive-password:${error}`;
+  }
+  return null;
+}
+
+function nextMotion() {
+  const screenKey = currentScreenKey();
+  const filesKey = currentFilesKey();
+  const noticeKey = currentNoticeKey();
+  const requiredNow = state.requiredPassword;
+  const statusNow = currentVisibleStatusKey();
+  const inlineErrorNow = currentInlineErrorKey();
+  const configFailedNow =
+    !state.deleted &&
+    !state.share &&
+    routeIs('upload', 'upload_code') &&
+    state.config.state === 'failed';
+  const ttlOpen = Boolean(state.upload.ttlOpen);
+  const languageOpen = Boolean(state.languageOpen);
+  const dialogOpen = Boolean(state.share && state.share.deleteDialog);
+  const motion = {
+    screen: lastScreenKey !== null && screenKey !== lastScreenKey,
+    files: filesKey !== null && filesKey !== lastFilesKey,
+    notice: noticeKey !== null && noticeKey !== lastNoticeKey,
+    ttl: ttlOpen && !lastTtlOpen,
+    language: languageOpen && !lastLanguageOpen,
+    dialog: dialogOpen && !lastDialogOpen,
+    required: requiredNow !== null && lastRequiredPassword === null,
+    status: statusNow !== null && lastStatusKey === null,
+    configFailed: configFailedNow && !lastConfigFailed,
+    inlineError: inlineErrorNow !== null && lastInlineErrorKey === null,
+  };
+  lastScreenKey = screenKey;
+  lastFilesKey = filesKey;
+  lastNoticeKey = noticeKey;
+  lastTtlOpen = ttlOpen;
+  lastLanguageOpen = languageOpen;
+  lastDialogOpen = dialogOpen;
+  lastRequiredPassword = requiredNow;
+  lastStatusKey = statusNow;
+  lastConfigFailed = configFailedNow;
+  lastInlineErrorKey = inlineErrorNow;
+  return motion;
+}
+
+const GHOST_ATTRIBUTES = [
+  'id',
+  'role',
+  'name',
+  'tabindex',
+  'aria-label',
+  'aria-labelledby',
+  'aria-describedby',
+  'aria-expanded',
+  'aria-selected',
+  'aria-modal',
+  'aria-live',
+];
+
+function collectExitCandidates(motion) {
+  if (!uiRoot) return [];
+  const exits = [];
+  const add = (category, selector, animation, { skipOnScreenChange = false, node = null } = {}) => {
+    if (skipOnScreenChange && motion.screen) return;
+    const element = node || uiRoot.querySelector(selector);
+    if (!element) return;
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 0 && rect.height <= 0) return;
+    exits.push({ category, selector, animation, node: element, rect });
+  };
+  if (motion.screen) add('screen', '.screen', 'exit-screen');
+  add('ttl', '.ttl-menu', 'exit-fade', { skipOnScreenChange: true });
+  add('language', '.language-menu', 'exit-fade');
+  add('dialog', '.dialog-overlay', 'exit-fade');
+  add('notice', '.error-notice', 'exit-notice');
+  add('panel', '.selected-files-panel', 'exit-panel', { skipOnScreenChange: true });
+  add('required', '.required-alert', 'exit-fade', { skipOnScreenChange: true });
+  add('inline', '.inline-error', 'exit-fade', { skipOnScreenChange: true });
+  add('configRetry', '.btn[data-action="retry-config"]', 'exit-fade', { skipOnScreenChange: true });
+  if (!motion.screen) {
+    for (const node of uiRoot.querySelectorAll('.status-box')) {
+      add('status', '.status-box', 'exit-fade', { node });
+    }
+  }
+  return exits;
+}
+
+function sanitizeGhost(root) {
+  const clean = (element) => {
+    for (const attribute of Array.from(element.attributes)) {
+      if (attribute.name.startsWith('data-') || GHOST_ATTRIBUTES.includes(attribute.name)) {
+        element.removeAttribute(attribute.name);
+      }
+    }
+    if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA') {
+      element.removeAttribute('value');
+      element.value = '';
+    }
+    element.setAttribute('tabindex', '-1');
+    element.classList.remove(
+      'screen-enter',
+      'motion-panel-enter',
+      'motion-notice-enter',
+      'motion-fade-enter',
+    );
+  };
+  clean(root);
+  root.querySelectorAll('*').forEach(clean);
+  root.setAttribute('aria-hidden', 'true');
+  root.setAttribute('inert', '');
+  return root;
+}
+
+function spawnGhost(exit) {
+  const ghost = sanitizeGhost(exit.node.cloneNode(true));
+  ghost.classList.add('exit-ghost', exit.animation);
+  const style = ghost.style;
+  style.inset = 'auto';
+  style.position = 'fixed';
+  style.left = `${exit.rect.left}px`;
+  style.top = `${exit.rect.top}px`;
+  style.width = `${exit.rect.width}px`;
+  style.height = `${exit.rect.height}px`;
+  style.right = 'auto';
+  style.bottom = 'auto';
+  style.margin = '0';
+  style.maxWidth = 'none';
+  style.minHeight = '0';
+  style.boxSizing = 'border-box';
+  style.transform = 'none';
+  style.pointerEvents = 'none';
+  exitLayer.appendChild(ghost);
+  let removed = false;
+  const remove = () => {
+    if (!removed) {
+      removed = true;
+      ghost.remove();
+    }
+  };
+  ghost.addEventListener('animationend', remove, { once: true });
+  window.setTimeout(remove, 250);
+}
+
+function spawnExitGhosts(exits, motion) {
+  if (!exitLayer || exits.length === 0) return;
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (const exit of exits) {
+    if (exit.category === 'screen') {
+      spawnGhost(exit);
+      continue;
+    }
+    if (exit.category === 'notice') {
+      const next = uiRoot.querySelector('.error-notice');
+      if (next && !motion.notice) continue;
+      spawnGhost(exit);
+      continue;
+    }
+    if (exit.category === 'status') {
+      if (uiRoot.querySelector('.status-box')) continue;
+      spawnGhost(exit);
+      continue;
+    }
+    if (exit.category === 'inline' || exit.category === 'configRetry') {
+      if (uiRoot.querySelector(exit.selector)) continue;
+      spawnGhost(exit);
+      continue;
+    }
+    if (uiRoot.querySelector(exit.selector)) continue;
+    spawnGhost(exit);
+  }
+}
+
 function render(focusKey = null, focusSnapshot = null) {
   if (!uiRoot) return;
   const current = focusSnapshot || captureFocus();
+  const motion = nextMotion();
+  const exits = collectExitCandidates(motion);
   document.title = currentTitle();
-  uiRoot.innerHTML = viewHtml();
+  uiRoot.innerHTML = viewHtml(motion);
   lastDesktop = window.innerWidth > 960;
+  lastWidePanel = window.innerWidth > 1020;
   if (focusKey) {
     restoreFocus({ key: focusKey, start: null, end: null });
   } else if (current) {
     restoreFocus(current);
   }
+  spawnExitGhosts(exits, motion);
 }
 
 /* Input handling */
@@ -1945,6 +2205,19 @@ function handleInput(target) {
     return;
   }
   render(null, snapshot);
+}
+
+function handleTtlHover(event) {
+  if (!event.target || !event.target.closest) return;
+  const target = event.target.closest('.ttl-menu .menu-option[data-action="choose-ttl"]');
+  if (!target || !uiRoot.contains(target)) return;
+  const index = Number(target.dataset.index);
+  if (!Number.isInteger(index) || index === state.upload.ttlHighlight) return;
+  state.upload.ttlHighlight = index;
+  const options = Array.from(uiRoot.querySelectorAll('.ttl-menu .menu-option'));
+  options.forEach((option, optionIndex) => {
+    option.classList.toggle('highlighted', optionIndex === index);
+  });
 }
 
 function handleClick(event) {
@@ -2160,7 +2433,9 @@ function handleDrop(event) {
 }
 
 function handleResize() {
-  if ((window.innerWidth > 960) !== lastDesktop) {
+  const desktop = window.innerWidth > 960;
+  const widePanel = window.innerWidth > 1020;
+  if (desktop !== lastDesktop || widePanel !== lastWidePanel) {
     render();
   }
 }
@@ -2195,7 +2470,13 @@ export function start() {
   const bootShell = app.querySelector('[data-site]');
   if (bootShell) bootShell.remove();
   app.appendChild(uiRoot);
+  exitLayer = document.createElement('div');
+  exitLayer.id = 'sendly-exit-layer';
+  exitLayer.setAttribute('aria-hidden', 'true');
+  exitLayer.setAttribute('inert', '');
+  app.appendChild(exitLayer);
   uiRoot.addEventListener('click', handleClick);
+  uiRoot.addEventListener('mousemove', handleTtlHover);
   uiRoot.addEventListener('input', (event) => handleInput(event.target));
   uiRoot.addEventListener('change', handleChange);
   document.addEventListener('keydown', handleKeydown);
