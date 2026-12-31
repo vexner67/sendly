@@ -190,6 +190,7 @@ body {
   --sidebar-width: max(244px, calc(24px + (var(--page-width) - 48px - 64px) / 5));
   width: var(--sidebar-width);
   flex: 0 0 var(--sidebar-width);
+  pointer-events: none;
 }
 
 .desktop-content {
@@ -468,6 +469,11 @@ body {
 }
 
 /* Cards, forms and fields */
+.screen {
+  width: 100%;
+  min-width: 0;
+}
+
 .stack {
   width: 100%;
   display: flex;
@@ -488,6 +494,35 @@ body {
 
 .primary-form {
   gap: 20px;
+}
+
+.upload-layout {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.upload-main {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 1021px) {
+  .upload-layout {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+
+  .upload-main {
+    flex: 0 0 100%;
+  }
+
+  .selected-files-panel {
+    flex: 0 0 240px;
+    width: 240px;
+  }
 }
 
 .form-body {
@@ -530,6 +565,7 @@ body {
   outline: none;
   appearance: none;
   -webkit-appearance: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .text-input::placeholder {
@@ -582,6 +618,14 @@ body {
 .password-toggle:hover:not(:disabled) {
   background: var(--s-field-hover);
   color: var(--s-ink);
+}
+
+.password-toggle,
+.github-link,
+.language-trigger,
+.error-notice-close,
+.menu-option {
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .upload-row {
@@ -709,11 +753,16 @@ body {
   font-size: 13px;
   line-height: 16px;
   font-weight: 500;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
 }
 
 .btn-picker:hover:not(:disabled) {
   border-color: var(--s-border-strong);
   background: var(--s-surface);
+}
+
+.btn-picker:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 .btn-picker.drag-over {
@@ -760,6 +809,7 @@ body {
   line-height: 24px;
   font-weight: 440;
   text-align: left;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .combobox:hover:not(:disabled) {
@@ -944,11 +994,15 @@ body {
   border: 1px solid var(--s-border);
   background: var(--s-secondary-fill);
   color: var(--s-ink);
-  transition: background-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
 }
 
 .share-command:hover {
   background: var(--s-surface-hover);
+}
+
+.share-command:active {
+  transform: scale(0.985);
 }
 
 .share-command:focus-visible {
@@ -1136,6 +1190,93 @@ body {
   display: flex;
   justify-content: flex-end;
   gap: 12px;
+}
+
+/* Motion: local, restrained enter transitions; reduced motion zeroes them below. */
+@keyframes screen-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes panel-enter {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes notice-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes menu-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dialog-overlay-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dialog-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.screen-enter {
+  animation: screen-enter 0.18s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.motion-panel-enter {
+  animation: panel-enter 0.18s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.motion-notice-enter {
+  animation: notice-enter 0.18s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.motion-menu-enter {
+  animation: menu-enter 0.14s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.motion-dialog-overlay-enter {
+  animation: dialog-overlay-enter 0.16s ease-out;
+}
+
+.motion-dialog-enter {
+  animation: dialog-enter 0.16s cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

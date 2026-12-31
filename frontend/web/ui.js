@@ -40,6 +40,12 @@ const NAV_ITEMS = [
 
 let uiRoot = null;
 let lastDesktop = null;
+let lastScreenKey = null;
+let lastFilesKey = null;
+let lastNoticeKey = null;
+let lastTtlOpen = false;
+let lastLanguageOpen = false;
+let lastDialogOpen = false;
 let limits = { maxFiles: 10, maxTotalSize: 104857600, passwordMaxChars: 32, encryption: 'e2ee_aes_256_gcm_v1' };
 const translationCache = new Map();
 
@@ -1473,11 +1479,12 @@ function passwordFieldHtml({
   </div>`;
 }
 
-function ttlFieldHtml() {
+function ttlFieldHtml(motion) {
   const disabled = !configReady() || state.upload.busy;
   const currentOption = state.ttlOptions.find((option) => option.seconds === state.upload.ttlSeconds);
   const currentLabel = currentOption ? t(currentOption.label) : '';
-  const menu = state.upload.ttlOpen ? `<div class="ttl-backdrop" data-action="close-ttl"></div><div class="menu-list ttl-menu" role="listbox" aria-label="${esc(t('Срок хранения'))}">
+  const menuClass = motion.ttl ? 'menu-list ttl-menu motion-menu-enter' : 'menu-list ttl-menu';
+  const menu = state.upload.ttlOpen ? `<div class="ttl-backdrop" data-action="close-ttl"></div><div class="${menuClass}" role="listbox" aria-label="${esc(t('Срок хранения'))}">
     ${state.ttlOptions.map((option, index) => {
       const selected = option.seconds === state.upload.ttlSeconds;
       const highlighted = index === state.upload.ttlHighlight;
@@ -1534,17 +1541,20 @@ function fileRowHtml(file, index, disabled) {
   </div>`;
 }
 
-function selectedFilesHtml() {
+function selectedFilesHtml(motion) {
   const files = state.upload.files;
   const total = files.reduce((sum, file) => sum + file.size, 0);
-  return `<div class="card">
+  const panelClass = motion.files
+    ? 'card selected-files-panel motion-panel-enter'
+    : 'card selected-files-panel';
+  return `<div class="${panelClass}">
     <span class="section-title">${esc(t('Файлы'))}</span>
     <span class="muted-text">${esc(t('Всего:'))} ${esc(t(formatSize(total)))}</span>
     ${files.map((file, index) => fileRowHtml(file, index, state.upload.busy)).join('')}
   </div>`;
 }
 
-function uploadViewHtml() {
+function uploadViewHtml(motion) {
   const byCode = routeIs('upload_code');
   const title = byCode ? 'Отправить по коду' : 'Отправить по ссылке';
   const parts = [headingHtml(title)];
@@ -1562,7 +1572,7 @@ function uploadViewHtml() {
   const passwordError = overlong
     ? inlineErrorHtml(`Пароль должен содержать до ${limits.passwordMaxChars} символов`)
     : '';
-  const ttlHtml = ttlFieldHtml();
+  const ttlHtml = ttlFieldHtml(motion);
   const passwordHtml = passwordFieldHtml({
     key: 'upload-password',
     label: passwordLabel,
@@ -1585,9 +1595,8 @@ function uploadViewHtml() {
     </div>
     <button type="button" class="btn btn-primary" data-action="submit-upload" aria-label="${esc(t(submitLabel))}" ${disabled ? 'disabled' : ''}><span>${esc(t(submitLabel).toUpperCase())}</span></button>
   </div>`;
-  parts.push(card);
-  if (state.upload.files.length > 0) parts.push(selectedFilesHtml());
-  return `<div class="stack">${parts.join('')}</div>`;
+  const panel = uploadPanelVisible() ? selectedFilesHtml(motion) : '';
+  return `<div class="stack">${parts.join('')}<div class="upload-layout"><div class="upload-main">${card}</div>${panel}</div></div>`;
 }
 
 function receiveViewHtml() {
@@ -1792,13 +1801,13 @@ function notFoundViewHtml() {
   </div>`;
 }
 
-function routeContentHtml() {
+function routeContentHtml(motion) {
   if (state.deleted) return deletedViewHtml();
   if (state.share) return shareViewHtml();
   switch (state.route.route) {
     case 'upload':
     case 'upload_code':
-      return uploadViewHtml();
+      return uploadViewHtml(motion);
     case 'receive':
     case 'receive_code':
       return receiveViewHtml();
@@ -1824,22 +1833,27 @@ function errorNoticeStatus() {
   return null;
 }
 
-function errorNoticeHtml() {
+function errorNoticeHtml(motion) {
   const notice = errorNoticeStatus();
   if (!notice) return '';
-  return `<div class="error-notice" role="alert">
+  const noticeClass = motion.notice ? 'error-notice motion-notice-enter' : 'error-notice';
+  return `<div class="${noticeClass}" role="alert">
     <span class="error-notice-icon" aria-hidden="true">!</span>
     <span class="error-notice-text">${esc(t(notice.text))}</span>
     <button type="button" class="error-notice-close" data-action="dismiss-error" aria-label="${esc(t('Закрыть ошибку'))}"><span aria-hidden="true">×</span></button>
   </div>`;
 }
 
-function deleteDialogHtml() {
+function deleteDialogHtml(motion) {
   if (!state.share || !state.share.deleteDialog) return '';
   const deleting = state.share.deleting;
   const confirmLabel = deleting ? 'Удаление…' : 'Удалить';
-  return `<div class="dialog-overlay" data-action="dialog-overlay">
-    <div class="dialog" role="dialog" aria-modal="true" aria-label="${esc(t('Удалить передачу?'))}">
+  const overlayClass = motion.dialog
+    ? 'dialog-overlay motion-dialog-overlay-enter'
+    : 'dialog-overlay';
+  const dialogClass = motion.dialog ? 'dialog motion-dialog-enter' : 'dialog';
+  return `<div class="${overlayClass}" data-action="dialog-overlay">
+    <div class="${dialogClass}" role="dialog" aria-modal="true" aria-label="${esc(t('Удалить передачу?'))}">
       <span class="section-title">${esc(t('Удалить передачу?'))}</span>
       <span class="body-text">${esc(t('Ссылка или код перестанут работать. Уже скачанные копии останутся у получателей.'))}</span>
       <div class="dialog-actions">
@@ -1850,7 +1864,7 @@ function deleteDialogHtml() {
   </div>`;
 }
 
-function languageHtml() {
+function languageHtml(motion) {
   const trigger = `<button type="button" class="language-trigger" data-field="language" data-action="toggle-language" aria-label="Language" aria-expanded="${state.languageOpen ? 'true' : 'false'}"><span>${esc(state.english ? 'English' : 'Русский')}</span>${CHEVRON_SVG}</button>`;
   if (!state.languageOpen) return trigger;
   const options = [[false, 'Русский'], [true, 'English']].map(([english, label]) => {
@@ -1859,16 +1873,20 @@ function languageHtml() {
       <span>${esc(t(label))}</span>${selected ? `<span class="check-icon">${CHECK_SVG}</span>` : ''}
     </button>`;
   }).join('');
-  return `<div class="language-backdrop" data-action="close-language"></div>${trigger}<div class="menu-list language-menu" role="listbox" aria-label="Language">${options}</div>`;
+  const menuClass = motion.language
+    ? 'menu-list language-menu motion-menu-enter'
+    : 'menu-list language-menu';
+  return `<div class="language-backdrop" data-action="close-language"></div>${trigger}<div class="${menuClass}" role="listbox" aria-label="Language">${options}</div>`;
 }
 
-function viewHtml() {
+function viewHtml(motion) {
   const desktop = window.innerWidth > 960;
-  const content = routeContentHtml();
+  const content = routeContentHtml(motion);
+  const screenClass = motion.screen ? 'screen screen-enter' : 'screen';
   const shell = desktop
-    ? `<div class="desktop-page">${sidebarHtml()}<main class="desktop-content"><div class="content-inner">${content}</div></main><div class="desktop-spacer"></div></div>`
-    : `<div class="mobile-shell">${mobileHeaderHtml()}<main class="mobile-content">${content}</main></div>`;
-  return `${shell}${languageHtml()}${deleteDialogHtml()}${errorNoticeHtml()}`;
+    ? `<div class="desktop-page">${sidebarHtml()}<main class="desktop-content"><div class="content-inner"><div class="${screenClass}">${content}</div></div></main><div class="desktop-spacer"></div></div>`
+    : `<div class="mobile-shell">${mobileHeaderHtml()}<main class="mobile-content"><div class="${screenClass}">${content}</div></main></div>`;
+  return `${shell}${languageHtml(motion)}${deleteDialogHtml(motion)}${errorNoticeHtml(motion)}`;
 }
 
 function captureFocus() {
@@ -1897,11 +1915,55 @@ function restoreFocus(snapshot) {
   }
 }
 
+function uploadPanelVisible() {
+  return !state.deleted && !state.share && routeIs('upload', 'upload_code') && state.upload.files.length > 0;
+}
+
+function currentScreenKey() {
+  if (state.deleted) return 'deleted';
+  return `${state.route.route}:${state.share ? 'share' : 'page'}`;
+}
+
+function currentFilesKey() {
+  if (!uploadPanelVisible()) return null;
+  return state.upload.files.map((file) => `${file.name}\u0000${file.size}`).join('\u0001');
+}
+
+function currentNoticeKey() {
+  const notice = errorNoticeStatus();
+  return notice ? notice.text : null;
+}
+
+function nextMotion() {
+  const screenKey = currentScreenKey();
+  const filesKey = currentFilesKey();
+  const noticeKey = currentNoticeKey();
+  const ttlOpen = Boolean(state.upload.ttlOpen);
+  const languageOpen = Boolean(state.languageOpen);
+  const dialogOpen = Boolean(state.share && state.share.deleteDialog);
+  const motion = {
+    screen: lastScreenKey !== null && screenKey !== lastScreenKey,
+    files: filesKey !== null && filesKey !== lastFilesKey,
+    notice: noticeKey !== null && noticeKey !== lastNoticeKey,
+    ttl: ttlOpen && !lastTtlOpen,
+    language: languageOpen && !lastLanguageOpen,
+    dialog: dialogOpen && !lastDialogOpen,
+  };
+  lastScreenKey = screenKey;
+  lastFilesKey = filesKey;
+  lastNoticeKey = noticeKey;
+  lastTtlOpen = ttlOpen;
+  lastLanguageOpen = languageOpen;
+  lastDialogOpen = dialogOpen;
+  return motion;
+}
+
 function render(focusKey = null, focusSnapshot = null) {
   if (!uiRoot) return;
   const current = focusSnapshot || captureFocus();
+  const motion = nextMotion();
   document.title = currentTitle();
-  uiRoot.innerHTML = viewHtml();
+  uiRoot.innerHTML = viewHtml(motion);
   lastDesktop = window.innerWidth > 960;
   if (focusKey) {
     restoreFocus({ key: focusKey, start: null, end: null });
